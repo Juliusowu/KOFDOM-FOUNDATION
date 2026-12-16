@@ -10,3 +10,7 @@ venv/
 .pytest_cache/
 .DS_Store
 instance/
+
+server.log
+server.pid
+*.bak
