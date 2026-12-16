@@ -57,6 +57,7 @@ kofdom/
   auth.py               admin_required decorator and login rate limiter
   validation.py         Shared input validators
   money.py              Decimal/pesewas helpers
+  env.py                Minimal .env loader used by app.py for local development
   payments.py           Paystack API client, webhook signature and response helpers
   mail.py               Optional SMTP sender
 templates/              Jinja templates (base + public + admin/)
@@ -74,10 +75,11 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# Recommended: set credentials before the very first run
-export SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
-export ADMIN_USERNAME="admin"
-export ADMIN_PASSWORD="choose-a-strong-password"
+# Local convenience: app.py loads a git-ignored .env file automatically.
+cp .env.example .env
+# Edit .env to set SECRET_KEY, ADMIN_USERNAME, ADMIN_PASSWORD and (for online
+# payments) PAYSTACK_SECRET_KEY / PAYSTACK_PUBLIC_KEY. Existing shell exports
+# take precedence over values in .env.
 
 python app.py
 ```
@@ -184,11 +186,21 @@ gunicorn "app:app"               # production WSGI server (install gunicorn sepa
   a "By Payment Method" breakdown; donation CSV exports include the Paystack reference, status,
   paid-at time and gateway response.
 
-### Testing online payments locally
+### Testing online payments locally (no domain or tunnel needed)
 
-- The callback works on `localhost` because it is a browser redirect. Webhooks need a public
-  HTTPS URL, so use a tunnel (for example `ngrok http 5000`) and set both
-  `PAYSTACK_CALLBACK_URL` and the Paystack dashboard webhook URL to that tunnel URL.
+- With **test keys** (`sk_test_...`, `pk_test_...`) in `.env` (or exported), restart
+  `python3 app.py` and open <http://127.0.0.1:5000/donate>. The Paystack option appears once
+  a secret key is present.
+- The default callback URL is `http://127.0.0.1:5000/payments/paystack/callback` (set it in
+  `.env` as `PAYSTACK_CALLBACK_URL` or let the app derive it from the request host). The 302
+  redirect back to the browser callback still confirms the payment locally through server-side
+  verification, so no hosted domain is required for browser testing.
+- Paystack's webhook cannot reach `127.0.0.1` directly. The webhook is a backup, not required
+  for the normal browser flow; the callback confirms the donation synchronously. If you want to
+  test webhook delivery locally, run a tunnel (e.g. `ngrok http 5000`) and set both
+  `PAYSTACK_CALLBACK_URL` and the Paystack dashboard webhook URL to
+  `https://<tunnel-host>/payments/paystack/callback` and
+  `https://<tunnel-host>/payments/paystack/webhook`.
 - Use the test cards / test Mobile Money details from the Paystack dashboard. No real money
   moves with test keys.
 - Automated tests mock the Paystack HTTP API and webhook signature; see `tests/test_paystack.py`
