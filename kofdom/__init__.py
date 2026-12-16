@@ -53,6 +53,18 @@ def create_app(config=None):
         SMTP_USER=env.get("SMTP_USER", ""),
         SMTP_PASSWORD=env.get("SMTP_PASSWORD", ""),
         SMTP_USE_TLS=_env_bool("SMTP_USE_TLS", True),
+        PAYSTACK_ENABLED=_env_bool(
+            "PAYSTACK_ENABLED", bool(env.get("PAYSTACK_SECRET_KEY"))
+        ),
+        PAYSTACK_PUBLIC_KEY=env.get("PAYSTACK_PUBLIC_KEY", ""),
+        PAYSTACK_SECRET_KEY=env.get("PAYSTACK_SECRET_KEY", ""),
+        PAYSTACK_BASE_URL=env.get(
+            "PAYSTACK_BASE_URL", "https://api.paystack.co"
+        ),
+        PAYSTACK_CURRENCY=env.get("PAYSTACK_CURRENCY", "GHS"),
+        PAYSTACK_TIMEOUT=int(env.get("PAYSTACK_TIMEOUT", "15")),
+        PAYSTACK_CALLBACK_URL=env.get("PAYSTACK_CALLBACK_URL", ""),
+        CSRF_EXEMPT_ENDPOINTS={"public.paystack_webhook"},
     )
 
     if config:
@@ -96,6 +108,8 @@ def create_app(config=None):
 
     @app.before_request
     def csrf_protect():
+        if request.endpoint in app.config.get("CSRF_EXEMPT_ENDPOINTS", set()):
+            return
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             expected = session.get("_csrf_token")
             supplied = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")

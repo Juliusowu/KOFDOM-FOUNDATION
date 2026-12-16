@@ -70,9 +70,20 @@ CREATE TABLE IF NOT EXISTS donations (
     status TEXT NOT NULL DEFAULT 'Pending'
         CHECK (status IN ('Pending', 'Confirmed', 'Rejected')),
     project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    paystack_reference TEXT,
+    paystack_status TEXT,
+    paystack_paid_at TEXT,
+    gateway_response TEXT
 )
 """
+
+PAYSTACK_COLUMNS = (
+    "paystack_reference",
+    "paystack_status",
+    "paystack_paid_at",
+    "gateway_response",
+)
 
 OTHER_TABLES = [
     """
@@ -133,6 +144,8 @@ OTHER_TABLES = [
 INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_donations_status ON donations(status)",
     "CREATE INDEX IF NOT EXISTS idx_donations_project ON donations(project_id)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_donations_paystack_reference "
+    "ON donations(paystack_reference) WHERE paystack_reference IS NOT NULL",
     "CREATE INDEX IF NOT EXISTS idx_events_date ON events(event_date)",
     "CREATE INDEX IF NOT EXISTS idx_messages_handled ON messages(handled)",
 ]
@@ -241,6 +254,10 @@ def _migrate_donations(conn):
         if has_project
         else "NULL"
     )
+    paystack_sql = {
+        column: (column if column in cols else "NULL")
+        for column in PAYSTACK_COLUMNS
+    }
 
     conn.execute("DROP TABLE IF EXISTS donations__new")
     conn.execute(
@@ -257,7 +274,11 @@ def _migrate_donations(conn):
             status TEXT NOT NULL DEFAULT 'Pending'
                 CHECK (status IN ('Pending', 'Confirmed', 'Rejected')),
             project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            paystack_reference TEXT,
+            paystack_status TEXT,
+            paystack_paid_at TEXT,
+            gateway_response TEXT
         )
         """
     )
@@ -265,7 +286,9 @@ def _migrate_donations(conn):
         f"""
         INSERT INTO donations__new
             (id, donor_name, phone, email, amount_pesewas, purpose,
-             payment_method, reference, status, project_id, created_at)
+             payment_method, reference, status, project_id, created_at,
+             paystack_reference, paystack_status, paystack_paid_at,
+             gateway_response)
         SELECT
             id,
             COALESCE(donor_name, 'Unknown donor'),
@@ -278,12 +301,40 @@ def _migrate_donations(conn):
             CASE WHEN status IN ('Pending', 'Confirmed', 'Rejected')
                  THEN status ELSE 'Pending' END,
             {project_sql},
-            COALESCE(created_at, datetime('now'))
+            COALESCE(created_at, datetime('now')),
+            {paystack_sql['paystack_reference']},
+            {paystack_sql['paystack_status']},
+            {paystack_sql['paystack_paid_at']},
+            {paystack_sql['gateway_response']}
         FROM donations
         """
     )
     conn.execute("DROP TABLE donations")
     conn.execute("ALTER TABLE donations__new RENAME TO donations")
+
+
+def _ensure_donation_columns(conn):
+    """Add Paystack columns to databases created before the integration."""
+    columns = _columns(conn, "donations")
+    for column in PAYSTACK_COLUMNS:
+        if column not in columns:
+            conn.execute(f"ALTER TABLE donations ADD COLUMN {column} TEXT")
+
+
+def _sanitise_paystack_references(conn):
+    """Keep the Paystack reference index unique if a row was duplicated."""
+    conn.execute(
+        """
+        UPDATE donations
+        SET paystack_reference = paystack_reference || '-' || id
+        WHERE paystack_reference IS NOT NULL
+          AND id NOT IN (
+              SELECT MIN(id) FROM donations
+              WHERE paystack_reference IS NOT NULL
+              GROUP BY paystack_reference
+          )
+        """
+    )
 
 
 def _seed_projects(conn):
@@ -340,6 +391,9 @@ def init_db(database, admin_username=None, admin_password=None):
             cols = _columns(conn, "donations")
             if "amount_pesewas" not in cols or "project_id" not in cols:
                 _migrate_donations(conn)
+
+        _ensure_donation_columns(conn)
+        _sanitise_paystack_references(conn)
 
         for statement in OTHER_TABLES:
             conn.execute(statement)

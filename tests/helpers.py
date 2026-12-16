@@ -36,6 +36,8 @@ class AppTestCase(unittest.TestCase):
                 "LOGIN_MAX_ATTEMPTS": 5,
                 "LOGIN_LOCKOUT_SECONDS": 900,
                 "MAIL_ENABLED": False,
+                "PAYSTACK_ENABLED": False,
+                "PAYSTACK_SECRET_KEY": "",
             }
         )
         self.client = self.app.test_client()

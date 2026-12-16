@@ -73,7 +73,7 @@ class ReportsAndExportTests(AppTestCase):
         lines = text.strip().splitlines()
         self.assertEqual(
             lines[0],
-            "id,donor_name,phone,email,amount_pesewas,purpose,payment_method,reference,status,project_id,created_at",
+            "id,donor_name,phone,email,amount_pesewas,purpose,payment_method,reference,status,project_id,created_at,paystack_reference,paystack_status,paystack_paid_at,gateway_response",
         )
         self.assertIn("Confirmed Donor", text)
         self.assertIn("150000", text)

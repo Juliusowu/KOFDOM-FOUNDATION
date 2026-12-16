@@ -13,7 +13,7 @@ DONATION_PURPOSES = [
     "Other",
 ]
 
-PAYMENT_METHODS = ["Mobile Money", "Bank Transfer", "Cash"]
+PAYMENT_METHODS = ["Mobile Money", "Bank Transfer", "Cash", "Paystack"]
 
 PROJECT_STATUSES = ["Active", "Completed", "Upcoming"]
 

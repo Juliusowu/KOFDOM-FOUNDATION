@@ -49,7 +49,10 @@
                 <td>{{ d['project_name'] or 'General Fund' }}</td>
                 <td>GHS {{ d['amount_pesewas']|money }}</td>
                 <td>{{ d['purpose'] }}</td>
-                <td>{{ d['payment_method'] }}</td>
+                <td>
+                    {{ d['payment_method'] }}
+                    {% if d['paystack_status'] %}<div class="muted">Paystack: {{ d['paystack_status'] }}</div>{% endif %}
+                </td>
                 <td>{{ d['reference'] }}</td>
                 <td><span class="badge badge-{{ d['status']|lower }}">{{ d['status'] }}</span></td>
                 <td>{{ d['created_at'] }}</td>

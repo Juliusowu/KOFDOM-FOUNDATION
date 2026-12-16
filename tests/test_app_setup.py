@@ -200,6 +200,122 @@ class LegacyMigrationTests(unittest.TestCase):
         self.assertIn("Education Support Program", body)
 
 
+class PostPesewasUpgradeTests(unittest.TestCase):
+    """Upgrading a database created before the Paystack columns existed."""
+
+    def test_existing_pesewas_database_gains_paystack_columns(self):
+        import shutil
+        import tempfile
+
+        tmpdir = tempfile.mkdtemp(prefix="kofdom-upgrade-")
+        self.addCleanup(shutil.rmtree, tmpdir, ignore_errors=True)
+        path = os.path.join(tmpdir, "old.db")
+        conn = sqlite3.connect(path)
+        conn.executescript(
+            """
+            CREATE TABLE projects (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                description TEXT,
+                target_pesewas INTEGER NOT NULL DEFAULT 0,
+                raised_pesewas INTEGER NOT NULL DEFAULT 0,
+                beneficiaries INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'Active',
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE donations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                donor_name TEXT NOT NULL,
+                phone TEXT,
+                email TEXT,
+                amount_pesewas INTEGER NOT NULL,
+                purpose TEXT,
+                payment_method TEXT,
+                reference TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL DEFAULT 'Pending',
+                project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE beneficiaries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+                phone TEXT, location TEXT, category TEXT, assistance TEXT,
+                notes TEXT, created_at TEXT NOT NULL
+            );
+            CREATE TABLE volunteers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+                phone TEXT, email TEXT, skills TEXT, availability TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
+                description TEXT, event_date TEXT, location TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+                email TEXT, phone TEXT, subject TEXT, body TEXT NOT NULL,
+                handled INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+            );
+            CREATE TABLE admin_users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            INSERT INTO donations
+                (donor_name, amount_pesewas, purpose, payment_method,
+                 reference, status, created_at)
+            VALUES
+                ('Existing Donor', 500000, 'General Support', 'Mobile Money',
+                 'KFD-20261216211649', 'Pending', '2026-12-16 21:16:49');
+            """
+        )
+        conn.commit()
+        conn.close()
+
+        init_db(path, admin_username="admin", admin_password="upgradepass")
+
+        conn = sqlite3.connect(path)
+        conn.row_factory = sqlite3.Row
+        try:
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(donations)")}
+            for column in (
+                "paystack_reference",
+                "paystack_status",
+                "paystack_paid_at",
+                "gateway_response",
+            ):
+                self.assertIn(column, columns)
+
+            row = conn.execute("SELECT * FROM donations").fetchone()
+            self.assertEqual(row["donor_name"], "Existing Donor")
+            self.assertEqual(row["amount_pesewas"], 500000)
+            self.assertEqual(row["reference"], "KFD-20261216211649")
+            self.assertIsNone(row["paystack_status"])
+
+            indexes = {
+                row["name"]
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'index' "
+                    "AND tbl_name = 'donations'"
+                )
+            }
+            self.assertIn("idx_donations_paystack_reference", indexes)
+
+            conn.execute(
+                "UPDATE donations SET paystack_reference = ?, paystack_status = ? "
+                "WHERE id = ?",
+                ("KFD-20261216211649", "success", row["id"]),
+            )
+            conn.commit()
+            updated = conn.execute(
+                "SELECT paystack_reference, paystack_status FROM donations"
+            ).fetchone()
+            self.assertEqual(updated["paystack_status"], "success")
+        finally:
+            conn.close()
+
+
 class ProjectFileTests(unittest.TestCase):
     def test_required_project_files_exist(self):
         for relative in (

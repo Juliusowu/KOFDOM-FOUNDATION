@@ -4,18 +4,21 @@ import re
 import secrets
 import sqlite3
 from datetime import date, datetime
+from urllib.parse import urlparse
 
 from flask import (
     Blueprint,
     Response,
     current_app,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
     url_for,
 )
 
+from . import payments
 from .db import fetch_projects_with_totals, get_db
 from .mail import send_email
 from .money import format_pesewas, parse_amount_to_pesewas
@@ -31,6 +34,7 @@ from .validation import (
 bp = Blueprint("public", __name__)
 
 REFERENCE_RE = re.compile(r"^KFD-\d{14}(-[0-9A-F]{4})?$")
+PAYSTACK_METHOD = payments.PAYSTACK_METHOD
 
 
 def _payment_instructions_text():
@@ -68,6 +72,253 @@ def _generate_reference(conn):
             return candidate
     # Extremely unlikely fallback with extra entropy.
     return "KFD-" + datetime.now().strftime("%Y%m%d%H%M%S") + "-" + secrets.token_hex(4).upper()
+
+
+# ---------------------------------------------------------------------------
+# Paystack helpers
+# ---------------------------------------------------------------------------
+
+
+def _paystack_enabled():
+    return payments.is_configured(current_app)
+
+
+def _paystack_callback_url():
+    configured = (current_app.config.get("PAYSTACK_CALLBACK_URL") or "").strip()
+    if configured:
+        return configured
+    return url_for("public.paystack_callback", _external=True)
+
+
+def _safe_authorization_url(value):
+    """Only follow HTTPS checkout URLs returned by Paystack."""
+    value = (value or "").strip()
+    if not value:
+        return None
+    parsed = urlparse(value)
+    if parsed.scheme != "https" or not parsed.netloc:
+        return None
+    return value
+
+
+def _new_paystack_reference(conn, donation):
+    """Return a unique Paystack reference for this payment attempt.
+
+    The first attempt uses the donation reference so the donor sees the same
+    value everywhere. Retries get a short suffix because Paystack rejects a
+    reference that has already been used.
+    """
+    base = donation["reference"]
+    if not donation["paystack_reference"]:
+        return base
+    for _ in range(20):
+        candidate = f"{base}-{secrets.token_hex(2).upper()}"
+        exists = conn.execute(
+            "SELECT 1 FROM donations WHERE paystack_reference = ?", (candidate,)
+        ).fetchone()
+        if not exists:
+            return candidate
+    return f"{base}-{secrets.token_hex(4).upper()}"
+
+
+def _initialize_paystack(conn, donation):
+    """Start a hosted checkout. Returns ``(authorization_url, error)``."""
+    app = current_app._get_current_object()
+    reference = _new_paystack_reference(conn, donation)
+    try:
+        data = payments.initialize_transaction(
+            app,
+            email=donation["email"],
+            amount_pesewas=donation["amount_pesewas"],
+            reference=reference,
+            callback_url=_paystack_callback_url(),
+            metadata={
+                "donation_reference": donation["reference"],
+                "donor_name": donation["donor_name"],
+            },
+        )
+    except payments.PaystackError as exc:
+        conn.execute(
+            "UPDATE donations SET paystack_status = 'error' WHERE id = ?",
+            (donation["id"],),
+        )
+        conn.commit()
+        app.logger.warning(
+            "Paystack initialize failed for %s: %s", donation["reference"], exc
+        )
+        return None, str(exc)
+
+    authorization_url = _safe_authorization_url(data.get("authorization_url"))
+    if not authorization_url:
+        conn.execute(
+            "UPDATE donations SET paystack_status = 'error' WHERE id = ?",
+            (donation["id"],),
+        )
+        conn.commit()
+        app.logger.error(
+            "Paystack returned no usable authorization_url for %s",
+            donation["reference"],
+        )
+        return None, (
+            "Paystack did not return a valid checkout link. Please try again "
+            "or use the manual payment instructions."
+        )
+
+    gateway_reference = clean_text(data.get("reference")) or reference
+    conn.execute(
+        """
+        UPDATE donations
+        SET paystack_reference = ?, paystack_status = 'initialized',
+            gateway_response = ?
+        WHERE id = ?
+        """,
+        (gateway_reference, payments.gateway_snapshot(data), donation["id"]),
+    )
+    conn.commit()
+    return authorization_url, None
+
+
+def _find_donation_by_reference(conn, reference):
+    if not reference:
+        return None
+    return conn.execute(
+        """
+        SELECT * FROM donations
+        WHERE paystack_reference = ? OR reference = ?
+        ORDER BY id DESC
+        LIMIT 1
+        """,
+        (reference, reference),
+    ).fetchone()
+
+
+def _receipt_redirect(donation, paid=False):
+    return redirect(
+        url_for(
+            "public.donate",
+            ref=donation["reference"],
+            paid=1 if paid else None,
+        )
+    )
+
+
+def _apply_paystack_payment(row, data):
+    """Apply a verified Paystack transaction to a donation row.
+
+    Returns one of ``confirmed``, ``already``, ``failed`` or ``mismatch``.
+    """
+    conn = get_db()
+    app = current_app._get_current_object()
+    status = str(data.get("status") or "").strip().lower()
+    snapshot = payments.gateway_snapshot(data)
+
+    if row["payment_method"] != PAYSTACK_METHOD:
+        app.logger.warning(
+            "Ignoring Paystack transaction for non-Paystack donation %s",
+            row["reference"],
+        )
+        return "invalid"
+    gateway_reference = clean_text(data.get("reference")) or row["paystack_reference"] or row["reference"]
+    paid_at = clean_text(data.get("paid_at")) or datetime.now().strftime(
+        "%Y-%m-%d %H:%M:%S"
+    )
+
+    if row["status"] == "Confirmed":
+        if status == "success":
+            conn.execute(
+                """
+                UPDATE donations
+                SET paystack_status = 'success',
+                    paystack_reference = COALESCE(paystack_reference, ?),
+                    paystack_paid_at = COALESCE(paystack_paid_at, ?),
+                    gateway_response = COALESCE(gateway_response, ?)
+                WHERE id = ?
+                """,
+                (gateway_reference, paid_at, snapshot, row["id"]),
+            )
+            conn.commit()
+        return "already"
+
+    if status != "success":
+        cursor = conn.execute(
+            """
+            UPDATE donations
+            SET paystack_status = ?, gateway_response = ?
+            WHERE id = ? AND status != 'Confirmed'
+            """,
+            (status or "failed", snapshot, row["id"]),
+        )
+        conn.commit()
+        if cursor.rowcount == 0:
+            return "already"
+        app.logger.warning(
+            "Paystack payment for %s finished with status %r",
+            row["reference"],
+            status or "failed",
+        )
+        return "failed"
+
+    try:
+        paid_amount = int(data.get("amount"))
+    except (TypeError, ValueError):
+        paid_amount = -1
+    currency = str(data.get("currency") or "").strip().upper()
+    expected_currency = str(
+        app.config.get("PAYSTACK_CURRENCY", "GHS")
+    ).strip().upper()
+
+    if paid_amount != int(row["amount_pesewas"]) or currency != expected_currency:
+        cursor = conn.execute(
+            """
+            UPDATE donations
+            SET paystack_status = 'amount_mismatch', gateway_response = ?
+            WHERE id = ? AND status != 'Confirmed'
+            """,
+            (snapshot, row["id"]),
+        )
+        conn.commit()
+        if cursor.rowcount == 0:
+            return "already"
+        app.logger.error(
+            "Paystack amount mismatch for %s: expected %s %s, got %s %s",
+            row["reference"],
+            row["amount_pesewas"],
+            expected_currency,
+            paid_amount,
+            currency,
+        )
+        return "mismatch"
+
+    cursor = conn.execute(
+        """
+        UPDATE donations
+        SET status = 'Confirmed',
+            paystack_status = 'success',
+            paystack_reference = COALESCE(?, paystack_reference),
+            paystack_paid_at = ?,
+            gateway_response = ?
+        WHERE id = ? AND status != 'Confirmed'
+        """,
+        (gateway_reference, paid_at, snapshot, row["id"]),
+    )
+    conn.commit()
+    if cursor.rowcount == 0:
+        return "already"
+
+    if row["email"]:
+        send_email(
+            app,
+            row["email"],
+            f"Donation confirmed - {row['reference']}",
+            (
+                f"Dear {row['donor_name']},\n\n"
+                f"Thank you! We have received your online payment of "
+                f"GHS {format_pesewas(row['amount_pesewas'])} "
+                f"(reference {row['reference']}).\n\n"
+                f"With gratitude,\n{app.config['SITE_NAME']}"
+            ),
+        )
+    return "confirmed"
 
 
 @bp.route("/")
@@ -130,6 +381,12 @@ def donate():
     project_rows = conn.execute(
         "SELECT id, name FROM projects ORDER BY id DESC"
     ).fetchall()
+    paystack_enabled = _paystack_enabled()
+    available_methods = [
+        method
+        for method in PAYMENT_METHODS
+        if method != PAYSTACK_METHOD or paystack_enabled
+    ]
 
     if request.method == "POST":
         errors = []
@@ -151,6 +408,15 @@ def donate():
 
         if email and (not is_valid_email(email) or len(email) > 254):
             errors.append("Please enter a valid email address.")
+
+        if payment_method == PAYSTACK_METHOD:
+            if not paystack_enabled:
+                errors.append(
+                    "Online payment is not available right now. Please choose "
+                    "Mobile Money or Bank Transfer."
+                )
+            elif not email:
+                errors.append("An email address is required for online payments.")
 
         if not is_valid_choice(purpose, DONATION_PURPOSES):
             errors.append("Please choose a valid purpose.")
@@ -212,6 +478,36 @@ def donate():
 
         amount_text = "GHS " + format_pesewas(amount_pesewas)
         app = current_app._get_current_object()
+        if payment_method == PAYSTACK_METHOD:
+            send_email(
+                app,
+                app.config.get("ADMIN_EMAIL"),
+                f"New online donation pledge - {reference}",
+                (
+                    f"Donor: {name}\nEmail: {email}\nPhone: {phone}\n"
+                    f"Amount: {amount_text}\nPurpose: {purpose}\n"
+                    "Method: Paystack (online checkout)\n"
+                    f"Reference: {reference}\n"
+                ),
+            )
+            donation = conn.execute(
+                "SELECT * FROM donations WHERE reference = ?", (reference,)
+            ).fetchone()
+            authorization_url, error = _initialize_paystack(conn, donation)
+            if error:
+                flash(
+                    f"Donation recorded successfully. Reference: {reference}. "
+                    f"Online payment could not be started: {error}",
+                    "error",
+                )
+                return redirect(url_for("public.donate", ref=reference))
+            flash(
+                f"Donation recorded successfully. Reference: {reference}. "
+                "Redirecting you to Paystack to complete payment.",
+                "success",
+            )
+            return redirect(authorization_url)
+
         if email:
             send_email(
                 app,
@@ -246,7 +542,12 @@ def donate():
         return redirect(url_for("public.donate", ref=reference))
 
     receipt_ref = request.args.get("ref", "")
-    if not REFERENCE_RE.fullmatch(receipt_ref):
+    receipt = None
+    if REFERENCE_RE.fullmatch(receipt_ref or ""):
+        receipt = conn.execute(
+            "SELECT * FROM donations WHERE reference = ?", (receipt_ref,)
+        ).fetchone()
+    if receipt is None:
         receipt_ref = None
 
     selected_project_id = request.args.get("project_id", type=int)
@@ -256,10 +557,199 @@ def donate():
         title="Donate",
         projects=project_rows,
         receipt_ref=receipt_ref,
+        receipt=receipt,
+        paid=request.args.get("paid") == "1",
         selected_project_id=selected_project_id,
         purposes=DONATION_PURPOSES,
-        payment_methods=PAYMENT_METHODS,
+        payment_methods=available_methods,
+        paystack_enabled=paystack_enabled,
     )
+
+
+@bp.route("/donate/pay", methods=["POST"])
+def paystack_pay():
+    """Start (or retry) a Paystack checkout for a pending online pledge."""
+    reference = clean_text(request.form.get("reference"))
+    conn = get_db()
+    donation = conn.execute(
+        "SELECT * FROM donations WHERE reference = ?", (reference,)
+    ).fetchone()
+    if donation is None:
+        flash("Donation not found.", "error")
+        return redirect(url_for("public.donate"))
+
+    if not _paystack_enabled():
+        flash("Online payment is not available right now.", "error")
+        return _receipt_redirect(donation)
+
+    if donation["payment_method"] != PAYSTACK_METHOD:
+        flash("This donation is not set up for online payment.", "error")
+        return _receipt_redirect(donation)
+
+    if donation["status"] == "Confirmed":
+        flash("This donation has already been paid and confirmed.", "info")
+        return _receipt_redirect(donation, paid=True)
+
+    if donation["status"] == "Rejected":
+        flash(
+            "This donation was rejected. Please contact us if this is a mistake.",
+            "error",
+        )
+        return _receipt_redirect(donation)
+
+    if not donation["email"]:
+        flash("An email address is required for online payments.", "error")
+        return _receipt_redirect(donation)
+
+    authorization_url, error = _initialize_paystack(conn, donation)
+    if error:
+        flash(f"Online payment could not be started: {error}", "error")
+        return _receipt_redirect(donation)
+    return redirect(authorization_url)
+
+
+@bp.route("/payments/paystack/callback")
+def paystack_callback():
+    """Handle the donor returning from Paystack and verify the transaction."""
+    reference = clean_text(
+        request.args.get("reference") or request.args.get("trxref")
+    )
+    if not reference:
+        flash("Missing payment reference.", "error")
+        return redirect(url_for("public.donate"))
+
+    conn = get_db()
+    donation = _find_donation_by_reference(conn, reference)
+    if donation is None:
+        flash("We could not find a donation for that payment reference.", "error")
+        return redirect(url_for("public.donate"))
+
+    app = current_app._get_current_object()
+    try:
+        data = payments.verify_transaction(app, reference)
+    except payments.PaystackError as exc:
+        conn.execute(
+            "UPDATE donations SET paystack_status = 'verification_failed' "
+            "WHERE id = ?",
+            (donation["id"],),
+        )
+        conn.commit()
+        app.logger.warning(
+            "Paystack verify failed for %s: %s", donation["reference"], exc
+        )
+        flash(
+            "We could not verify your payment yet. If you were charged, please "
+            f"contact us quoting reference {donation['reference']}.",
+            "error",
+        )
+        return _receipt_redirect(donation)
+
+    returned_reference = clean_text(data.get("reference"))
+    if returned_reference and returned_reference != reference:
+        conn.execute(
+            "UPDATE donations SET paystack_status = 'verification_failed' "
+            "WHERE id = ?",
+            (donation["id"],),
+        )
+        conn.commit()
+        app.logger.error(
+            "Paystack verify reference mismatch for %s: got %s",
+            donation["reference"],
+            returned_reference,
+        )
+        flash(
+            "We could not verify your payment. Please contact us quoting "
+            f"reference {donation['reference']}.",
+            "error",
+        )
+        return _receipt_redirect(donation)
+
+    result = _apply_paystack_payment(donation, data)
+    if result == "confirmed":
+        flash(
+            f"Payment received. Thank you for supporting {app.config['SITE_NAME']}!",
+            "success",
+        )
+        return _receipt_redirect(donation, paid=True)
+    if result == "already":
+        flash("This donation is already confirmed. Thank you!", "info")
+        return _receipt_redirect(donation, paid=True)
+    if result == "mismatch":
+        flash(
+            "The payment amount did not match this pledge. Please contact us "
+            f"quoting reference {donation['reference']}.",
+            "error",
+        )
+        return _receipt_redirect(donation)
+    if result == "invalid":
+        flash(
+            "We could not apply that payment to this donation. Please contact "
+            f"us quoting reference {donation['reference']}.",
+            "error",
+        )
+        return _receipt_redirect(donation)
+
+    flash(
+        "Your payment was not completed. You can try again below or use the "
+        "manual payment instructions.",
+        "error",
+    )
+    return _receipt_redirect(donation)
+
+
+@bp.route("/payments/paystack/webhook", methods=["POST"])
+def paystack_webhook():
+    """Receive Paystack events (CSRF-exempt; authenticated by HMAC signature)."""
+    app = current_app._get_current_object()
+    raw_body = request.get_data()
+    signature = request.headers.get("x-paystack-signature", "")
+    if not payments.verify_webhook_signature(app, raw_body, signature):
+        app.logger.warning("Rejected Paystack webhook with an invalid signature.")
+        return jsonify({"status": "invalid signature"}), 401
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"status": "invalid payload"}), 400
+
+    event = str(payload.get("event") or "")
+    data = payload.get("data") or {}
+    reference = clean_text(data.get("reference"))
+    if not reference:
+        return jsonify({"status": "ok"})
+
+    conn = get_db()
+    donation = _find_donation_by_reference(conn, reference)
+    if donation is None:
+        app.logger.info("Paystack webhook for unknown reference %s", reference)
+        return jsonify({"status": "ok"})
+
+    if event == "charge.success":
+        result = _apply_paystack_payment(donation, data)
+        app.logger.info(
+            "Paystack webhook charge.success for %s -> %s",
+            donation["reference"],
+            result,
+        )
+    elif event == "charge.failed":
+        if donation["status"] == "Confirmed":
+            app.logger.info(
+                "Ignoring Paystack charge.failed for already confirmed donation %s",
+                donation["reference"],
+            )
+        else:
+            conn.execute(
+                "UPDATE donations SET paystack_status = ?, gateway_response = ? "
+                "WHERE id = ?",
+                ("failed", payments.gateway_snapshot(data), donation["id"]),
+            )
+            conn.commit()
+            app.logger.info(
+                "Paystack webhook charge.failed for %s", donation["reference"]
+            )
+    else:
+        app.logger.info("Ignoring Paystack webhook event %s", event)
+
+    return jsonify({"status": "ok"})
 
 
 @bp.route("/volunteer", methods=["GET", "POST"])

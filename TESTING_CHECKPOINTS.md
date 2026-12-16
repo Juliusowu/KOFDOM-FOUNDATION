@@ -35,6 +35,33 @@ Tick each box as you go. Every checkpoint includes what you should see.
 - [ ] **Search/filter** — type part of a donor name or reference in the Donations search box, or filter by status; only matching rows show. Use **Clear** to reset.
 - [ ] **Export CSV** — clicking Export CSV downloads `kofdom-donations.csv` containing the donations table.
 
+## 2b. Paystack online payments (after adding your keys)
+
+Set your Paystack keys and restart the server (`kill $(cat server.pid)`, then export the vars and run `python3 app.py`):
+
+```bash
+export PAYSTACK_SECRET_KEY="sk_test_..."   # test key
+export PAYSTACK_PUBLIC_KEY="pk_test_..."
+# optional in production:
+# export PAYSTACK_CALLBACK_URL="https://your-public-domain/payments/paystack/callback"
+```
+
+- [ ] **Without keys** the Donate page shows Mobile Money/Bank instructions and no "Paystack" option; posting `payment_method=Paystack` manually is rejected with "Online payment is not available right now".
+- [ ] **With keys** the Donate page adds "Pay Online with Paystack" and the payment method **Paystack (card / mobile money online)**.
+- [ ] The Paystack secret key never appears in page source or network responses — only the server talks to Paystack.
+- [ ] Submit a pledge with Payment Method **Paystack**, e.g. Amount `100`, Email `test@example.com` (email is required for online payments), optionally linked to a project. **Expected:** browser redirects to `https://checkout.paystack.com/...` (Paystack Hosted Checkout) showing the GHS 100.00 amount and your email.
+- [ ] While the pledge is Pending, **Home** and the linked **Projects** total do **not** include it yet; **Admin → Donations** shows it Pending with `Paystack: initialized`.
+- [ ] Complete payment using a Paystack **test card / test Mobile Money** from the Paystack dashboard docs. **Expected:** browser returns to `/payments/paystack/callback?reference=...`, then the receipt page shows **Confirmed**, "Your online payment is confirmed", and "Payment received".
+- [ ] The donation now appears as **Confirmed** in **Admin → Donations** with `Paystack: success`, and **Home** + the linked **Projects** progress bar both increase by the donation amount.
+- [ ] **Paystack dashboard → Transactions** shows the transaction with the same reference (`KFD-...`) and status success.
+- [ ] **Reports** now includes a **By Payment Method** table showing Paystack confirmed totals; **Export Donations CSV** includes `paystack_reference`, `paystack_status`, `paystack_paid_at`, `gateway_response` with values for this donation.
+- [ ] **Failed/abandoned payment:** start another Paystack pledge and cancel/decline on the Paystack page (or close the tab). **Expected:** donation stays Pending; returning to the receipt shows a warning, manual Mobile Money/bank instructions and a **Pay now with Paystack** button.
+- [ ] Click **Pay now with Paystack** on a Pending Paystack receipt — **Expected:** a fresh Paystack checkout opens and, after paying, the donation confirms. (A retry uses a new Paystack reference like `KFD-...-A1B2` while the donation keeps its original reference.)
+- [ ] **Webhook (needs a public HTTPS URL, e.g. `ngrok http 5000`):** set `PAYSTACK_CALLBACK_URL` to the tunnel URL, set the webhook URL in the Paystack dashboard to `https://<tunnel-host>/payments/paystack/webhook`, pay with a test card and close the browser before the callback if possible. **Expected:** the donation still becomes Confirmed via the webhook, and `server.log` shows `Paystack webhook charge.success ... -> confirmed`. Repeat delivery does not double-confirm or send duplicate emails.
+- [ ] **Webhook security:** a POST to `/payments/paystack/webhook` without a valid `x-paystack-signature` returns **401** and changes nothing (automated test covers this; you can also try from the browser dev console/curl if available).
+- [ ] **Already-confirmed retry:** opening the old receipt or POSTing to `/donate/pay` for a confirmed donation shows "already been paid and confirmed" and does not start a new payment.
+- [ ] **Restart migration:** after updating code and restarting, the existing database still has the original GHS 5,000 pending pledge, projects and volunteers, and gains the Paystack columns automatically.
+
 ## 3. Volunteer sign-up
 
 - [ ] On `/volunteer`, submit the form with Name `Test Volunteer`, Email `volunteer@example.com`, Availability `Weekends`.
@@ -80,7 +107,7 @@ Tick each box as you go. Every checkpoint includes what you should see.
 
 ## 7. Reports & exports
 
-- [ ] **Admin → Reports** — shows totals by Status, by Month, by Purpose, and by Project. After confirming a test donation, its amount appears under Confirmed and under the linked project.
+- [ ] **Admin → Reports** — shows totals by Status, by Month, by Purpose, by Payment Method, and by Project. After confirming a test donation, its amount appears under Confirmed and under the linked project/payment method.
 - [ ] Click each **Export … CSV** button; a `.csv` file downloads and opens with a header row and records.
 
 ## 8. Security/UX quick checks
@@ -99,6 +126,8 @@ Tick each box as you go. Every checkpoint includes what you should see.
 ## Notes / things to ignore during this pass
 
 - The server is the Flask **development server** on localhost only — fine for this test, not for public hosting.
-- Email sending is off (`MAIL_ENABLED=0`), so receipts/notifications are only logged, not delivered.
-- Payments are manual: the receipt page shows Mobile Money instructions and the admin confirms after payment; no card gateway is connected.
+- Email sending is off (`MAIL_ENABLED=0`), so receipts/notifications are only logged, not delivered (including the Paystack confirmation email).
+- Paystack is **off until `PAYSTACK_SECRET_KEY` is set**; then online card/Mobile Money checkout is enabled. Manual Mobile Money/bank/cash pledges still use the receipt instructions and admin confirmation.
+- Test keys start with `sk_test_` and move no real money; never use live keys for testing and never commit keys to git.
+- Automated suite status: `python3 -m unittest discover -s tests -v` — 145 tests, all passing (Paystack covered with mocked API/webhook tests in `tests/test_paystack.py`).
 - Login lockout: 5 wrong password attempts locks login for 15 minutes for that browser IP (restart the server to clear it during testing if needed).

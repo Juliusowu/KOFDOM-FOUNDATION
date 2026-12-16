@@ -919,11 +919,14 @@ EXPORTS = {
         [
             "id", "donor_name", "phone", "email", "amount_pesewas",
             "purpose", "payment_method", "reference", "status",
-            "project_id", "created_at",
+            "project_id", "created_at", "paystack_reference",
+            "paystack_status", "paystack_paid_at", "gateway_response",
         ],
         """
         SELECT id, donor_name, phone, email, amount_pesewas, purpose,
-               payment_method, reference, status, project_id, created_at
+               payment_method, reference, status, project_id, created_at,
+               paystack_reference, paystack_status, paystack_paid_at,
+               gateway_response
         FROM donations ORDER BY id DESC
         """,
     ),
@@ -1052,12 +1055,24 @@ def reports():
         """
     ).fetchall()
 
+    by_method = conn.execute(
+        """
+        SELECT COALESCE(payment_method, '(none)') AS payment_method,
+               COALESCE(SUM(CASE WHEN status = 'Confirmed' THEN amount_pesewas END), 0) AS confirmed_total,
+               COALESCE(SUM(CASE WHEN status = 'Pending' THEN amount_pesewas END), 0) AS pending_total
+        FROM donations
+        GROUP BY payment_method
+        ORDER BY confirmed_total DESC
+        """
+    ).fetchall()
+
     return render_template(
         "admin/reports.html",
         statuses=statuses,
         monthly=monthly,
         by_purpose=by_purpose,
         by_project=by_project,
+        by_method=by_method,
     )
 
 

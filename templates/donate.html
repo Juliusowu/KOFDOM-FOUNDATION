@@ -5,15 +5,40 @@
 
 {% block content %}
 
-{% if receipt_ref %}
+{% if receipt %}
 <div class="container" style="margin-bottom:0;">
     <div class="receipt">
-        <h3>Thank you! Your donation pledge has been recorded.</h3>
-        <p>Your reference number is <strong id="donation-reference">{{ receipt_ref }}</strong>.</p>
+        <h3>{% if receipt['status'] == 'Confirmed' and receipt['payment_method'] == 'Paystack' %}Thank you! Your online payment is confirmed.{% else %}Thank you! Your donation pledge has been recorded.{% endif %}</h3>
+        <p>Your reference number is <strong id="donation-reference">{{ receipt['reference'] }}</strong>.</p>
+        <p>
+            Amount: <strong>GHS {{ receipt['amount_pesewas']|money }}</strong>
+            &middot; Method: <strong>{{ receipt['payment_method'] }}</strong>
+            &middot; Status: <strong>{{ receipt['status'] }}</strong>
+        </p>
+        {% if receipt['status'] == 'Confirmed' %}
+        <p>
+            {% if receipt['payment_method'] == 'Paystack' %}
+            Your payment has been received and verified. Thank you for your support!
+            {% else %}
+            Your donation has been confirmed. Thank you for your support!
+            {% endif %}
+        </p>
+        {% elif receipt['payment_method'] == 'Paystack' and paystack_enabled %}
+        <p>
+            Your online payment has not been confirmed yet. Complete it securely
+            on Paystack, or retry below.
+        </p>
+        <form method="post" action="{{ url_for('public.paystack_pay') }}" style="margin-top:12px;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="reference" value="{{ receipt['reference'] }}">
+            <button class="btn btn-primary" type="submit">Pay now with Paystack</button>
+        </form>
+        {% else %}
         <p>
             Your donation is marked <strong>Pending</strong> until our team confirms
             your payment. Please use the reference number as the payment description.
         </p>
+        {% endif %}
     </div>
 </div>
 {% endif %}
@@ -36,6 +61,15 @@
             <dt>Number</dt><dd>{{ config.MOMO_NUMBER }}</dd>
             <dt>Account name</dt><dd>{{ config.MOMO_NAME }}</dd>
         </dl>
+
+        {% if paystack_enabled %}
+        <h4 style="margin-top:16px;color:#6a1b9a;">Pay Online with Paystack</h4>
+        <p>
+            Choose <strong>Paystack</strong> as the payment method to pay securely
+            by card or mobile money. You will be redirected to Paystack's checkout
+            and returned here for confirmation.
+        </p>
+        {% endif %}
 
         {% if config.BANK_ACCOUNT_NUMBER %}
         <h4 style="margin-top:16px;color:#6a1b9a;">Bank Transfer</h4>
@@ -97,7 +131,7 @@
             <label for="donor-method">Payment Method</label>
             <select id="donor-method" name="payment_method">
                 {% for option in payment_methods %}
-                <option value="{{ option }}">{{ option }}</option>
+                <option value="{{ option }}">{{ 'Paystack (card / mobile money online)' if option == 'Paystack' else option }}</option>
                 {% endfor %}
             </select>
         </div>
