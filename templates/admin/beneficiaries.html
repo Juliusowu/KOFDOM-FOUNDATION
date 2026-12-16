@@ -1,0 +1,97 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Beneficiaries{% endblock %}
+
+{% block admin_content %}
+<h2 class="page-heading">Add Beneficiary</h2>
+
+<form class="card-form" method="post" action="{{ url_for('admin.beneficiaries') }}" style="max-width:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-group">
+        <label for="beneficiary-name">Name</label>
+        <input id="beneficiary-name" name="name" maxlength="120" required>
+    </div>
+
+    <div class="form-group">
+        <label for="beneficiary-phone">Phone</label>
+        <input id="beneficiary-phone" name="phone" maxlength="40">
+    </div>
+
+    <div class="form-group">
+        <label for="beneficiary-location">Location</label>
+        <input id="beneficiary-location" name="location" maxlength="120">
+    </div>
+
+    <div class="form-group">
+        <label for="beneficiary-category">Category</label>
+        <input id="beneficiary-category" name="category" maxlength="80" placeholder="Student, Family, Elderly, etc.">
+    </div>
+
+    <div class="form-group">
+        <label for="beneficiary-assistance">Assistance Provided</label>
+        <textarea id="beneficiary-assistance" name="assistance" maxlength="2000"></textarea>
+    </div>
+
+    <div class="form-group">
+        <label for="beneficiary-notes">Notes</label>
+        <textarea id="beneficiary-notes" name="notes" maxlength="2000"></textarea>
+    </div>
+
+    <div class="form-actions">
+        <button class="btn btn-primary" type="submit">Add Beneficiary</button>
+    </div>
+</form>
+
+<h2 class="page-heading" style="margin-top:40px;">Beneficiaries</h2>
+
+<form class="toolbar" method="get" action="{{ url_for('admin.beneficiaries') }}">
+    <label for="beneficiary-search" style="margin:0;">Search</label>
+    <input id="beneficiary-search" type="search" name="q" value="{{ q }}" placeholder="Name, location, category or phone">
+    <button class="btn btn-primary btn-small" type="submit">Search</button>
+    {% if q %}<a class="btn btn-muted btn-small" href="{{ url_for('admin.beneficiaries') }}">Clear</a>{% endif %}
+    <a class="btn btn-muted btn-small" href="{{ url_for('admin.export_csv', kind='beneficiaries') }}">Export CSV</a>
+</form>
+
+{% if beneficiaries %}
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Phone</th>
+                <th scope="col">Location</th>
+                <th scope="col">Category</th>
+                <th scope="col">Assistance</th>
+                <th scope="col">Date</th>
+                <th scope="col">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for b in beneficiaries %}
+            <tr>
+                <td>{{ b['name'] }}</td>
+                <td>{{ b['phone'] }}</td>
+                <td>{{ b['location'] }}</td>
+                <td>{{ b['category'] }}</td>
+                <td>{{ b['assistance'] }}</td>
+                <td>{{ b['created_at'] }}</td>
+                <td>
+                    <div class="actions">
+                        <a class="btn btn-muted btn-small" href="{{ url_for('admin.edit_beneficiary', item_id=b['id']) }}">Edit</a>
+                        <form class="inline-form" method="post" action="{{ url_for('admin.delete_beneficiary', item_id=b['id']) }}" data-confirm="Delete this beneficiary record?">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-danger btn-small" type="submit">Delete</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% include "_pagination.html" %}
+{% else %}
+<p>No beneficiaries found.</p>
+{% endif %}
+{% endblock %}

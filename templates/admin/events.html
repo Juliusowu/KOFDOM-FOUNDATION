@@ -1,0 +1,74 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Events{% endblock %}
+
+{% block admin_content %}
+<h2 class="page-heading">Add Event</h2>
+
+<form class="card-form" method="post" action="{{ url_for('admin.events') }}" style="max-width:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-group">
+        <label for="event-title">Event Title</label>
+        <input id="event-title" name="title" maxlength="150" required>
+    </div>
+
+    <div class="form-group">
+        <label for="event-description">Description</label>
+        <textarea id="event-description" name="description" maxlength="5000"></textarea>
+    </div>
+
+    <div class="form-group">
+        <label for="event-date">Event Date</label>
+        <input id="event-date" type="date" name="event_date" required>
+    </div>
+
+    <div class="form-group">
+        <label for="event-location">Location</label>
+        <input id="event-location" name="location" maxlength="150">
+    </div>
+
+    <div class="form-actions">
+        <button class="btn btn-primary" type="submit">Add Event</button>
+    </div>
+</form>
+
+<h2 class="page-heading" style="margin-top:40px;">Events</h2>
+<p style="margin-bottom:14px;"><a class="btn btn-muted btn-small" href="{{ url_for('admin.export_csv', kind='events') }}">Export Events CSV</a></p>
+
+{% if events %}
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Title</th>
+                <th scope="col">Date</th>
+                <th scope="col">Location</th>
+                <th scope="col">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for e in events %}
+            <tr>
+                <td>{{ e['title'] }}</td>
+                <td>{{ e['event_date'] }}</td>
+                <td>{{ e['location'] }}</td>
+                <td>
+                    <div class="actions">
+                        <a class="btn btn-muted btn-small" href="{{ url_for('admin.edit_event', item_id=e['id']) }}">Edit</a>
+                        <form class="inline-form" method="post" action="{{ url_for('admin.delete_event', item_id=e['id']) }}" data-confirm="Delete this event?">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-danger btn-small" type="submit">Delete</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% include "_pagination.html" %}
+{% else %}
+<p>No events yet.</p>
+{% endif %}
+{% endblock %}

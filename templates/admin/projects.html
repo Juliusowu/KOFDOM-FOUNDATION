@@ -1,0 +1,95 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Projects{% endblock %}
+
+{% block admin_content %}
+<h2 class="page-heading">Add Project</h2>
+
+<form class="card-form" method="post" action="{{ url_for('admin.projects') }}" style="max-width:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-group">
+        <label for="project-name">Project Name</label>
+        <input id="project-name" name="name" maxlength="150" required>
+    </div>
+
+    <div class="form-group">
+        <label for="project-description">Description</label>
+        <textarea id="project-description" name="description" maxlength="5000"></textarea>
+    </div>
+
+    <div class="form-group">
+        <label for="project-target">Funding Target (GHS)</label>
+        <input id="project-target" type="number" step="0.01" min="0" name="target">
+    </div>
+
+    <div class="form-group">
+        <label for="project-raised">Offline / Other Funds Received (GHS)</label>
+        <input id="project-raised" type="number" step="0.01" min="0" name="raised">
+        <p class="form-hint">Confirmed online donations linked to this project are added automatically.</p>
+    </div>
+
+    <div class="form-group">
+        <label for="project-beneficiaries">Number of Beneficiaries</label>
+        <input id="project-beneficiaries" type="number" min="0" step="1" name="beneficiaries">
+    </div>
+
+    <div class="form-group">
+        <label for="project-status">Status</label>
+        <select id="project-status" name="status">
+            <option value="Active">Active</option>
+            <option value="Completed">Completed</option>
+            <option value="Upcoming">Upcoming</option>
+        </select>
+    </div>
+
+    <div class="form-actions">
+        <button class="btn btn-primary" type="submit">Add Project</button>
+    </div>
+</form>
+
+<h2 class="page-heading" style="margin-top:40px;">Projects</h2>
+<p style="margin-bottom:14px;"><a class="btn btn-muted btn-small" href="{{ url_for('admin.export_csv', kind='projects') }}">Export Projects CSV</a></p>
+
+{% if projects %}
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Target</th>
+                <th scope="col">Offline Raised</th>
+                <th scope="col">Beneficiaries</th>
+                <th scope="col">Status</th>
+                <th scope="col">Created</th>
+                <th scope="col">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for p in projects %}
+            <tr>
+                <td>{{ p['name'] }}</td>
+                <td>GHS {{ p['target_pesewas']|money }}</td>
+                <td>GHS {{ p['raised_pesewas']|money }}</td>
+                <td>{{ p['beneficiaries'] }}</td>
+                <td>{{ p['status'] }}</td>
+                <td>{{ p['created_at'] }}</td>
+                <td>
+                    <div class="actions">
+                        <a class="btn btn-muted btn-small" href="{{ url_for('admin.edit_project', item_id=p['id']) }}">Edit</a>
+                        <form class="inline-form" method="post" action="{{ url_for('admin.delete_project', item_id=p['id']) }}" data-confirm="Delete this project? Donations linked to it will be kept but unassigned.">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-danger btn-small" type="submit">Delete</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% include "_pagination.html" %}
+{% else %}
+<p>No projects yet.</p>
+{% endif %}
+{% endblock %}

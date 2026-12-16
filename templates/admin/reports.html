@@ -1,0 +1,118 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Reports{% endblock %}
+
+{% block admin_content %}
+<div class="section-title">
+    <h2>Donation Reports</h2>
+</div>
+
+<div class="toolbar" style="justify-content:center;">
+    <a class="btn btn-muted btn-small" href="{{ url_for('admin.export_csv', kind='donations') }}">Export Donations CSV</a>
+    <a class="btn btn-muted btn-small" href="{{ url_for('admin.export_csv', kind='projects') }}">Export Projects CSV</a>
+    <a class="btn btn-muted btn-small" href="{{ url_for('admin.export_csv', kind='beneficiaries') }}">Export Beneficiaries CSV</a>
+    <a class="btn btn-muted btn-small" href="{{ url_for('admin.export_csv', kind='volunteers') }}">Export Volunteers CSV</a>
+</div>
+
+<h2 class="page-heading">By Status</h2>
+<div class="table-wrap" style="margin-bottom:30px;">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Status</th>
+                <th scope="col">Pledges</th>
+                <th scope="col">Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in statuses %}
+            <tr>
+                <td><span class="badge badge-{{ row['status']|lower }}">{{ row['status'] }}</span></td>
+                <td>{{ row['count'] }}</td>
+                <td>GHS {{ row['total']|money }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<h2 class="page-heading">By Month</h2>
+{% if monthly %}
+<div class="table-wrap" style="margin-bottom:30px;">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Month</th>
+                <th scope="col">Pledges</th>
+                <th scope="col">Confirmed</th>
+                <th scope="col">Pending</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in monthly %}
+            <tr>
+                <td>{{ row['month'] }}</td>
+                <td>{{ row['pledge_count'] }}</td>
+                <td>GHS {{ row['confirmed_total']|money }}</td>
+                <td>GHS {{ row['pending_total']|money }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p style="margin-bottom:30px;">No donations recorded yet.</p>
+{% endif %}
+
+<h2 class="page-heading">By Purpose</h2>
+{% if by_purpose %}
+<div class="table-wrap" style="margin-bottom:30px;">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Purpose</th>
+                <th scope="col">Confirmed</th>
+                <th scope="col">Pending</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in by_purpose %}
+            <tr>
+                <td>{{ row['purpose'] }}</td>
+                <td>GHS {{ row['confirmed_total']|money }}</td>
+                <td>GHS {{ row['pending_total']|money }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p style="margin-bottom:30px;">No donations recorded yet.</p>
+{% endif %}
+
+<h2 class="page-heading">Confirmed Donations by Project</h2>
+{% if by_project %}
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Project</th>
+                <th scope="col">Target</th>
+                <th scope="col">Confirmed Online Donations</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in by_project %}
+            <tr>
+                <td>{{ row['project_name'] }}</td>
+                <td>GHS {{ row['target_pesewas']|money }}</td>
+                <td>GHS {{ row['confirmed_total']|money }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p>No donations recorded yet.</p>
+{% endif %}
+{% endblock %}

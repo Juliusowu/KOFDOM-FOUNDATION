@@ -1,0 +1,69 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Messages{% endblock %}
+
+{% block admin_content %}
+<h2 class="page-heading">Contact Messages</h2>
+
+<form class="toolbar" method="get" action="{{ url_for('admin.messages') }}">
+    <label for="message-search" style="margin:0;">Search</label>
+    <input id="message-search" type="search" name="q" value="{{ q }}" placeholder="Name, email, subject or message">
+    <button class="btn btn-primary btn-small" type="submit">Search</button>
+    {% if q %}<a class="btn btn-muted btn-small" href="{{ url_for('admin.messages') }}">Clear</a>{% endif %}
+    <a class="btn btn-muted btn-small" href="{{ url_for('admin.export_csv', kind='messages') }}">Export CSV</a>
+</form>
+
+{% if messages %}
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">From</th>
+                <th scope="col">Subject &amp; Message</th>
+                <th scope="col">Status</th>
+                <th scope="col">Received</th>
+                <th scope="col">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for m in messages %}
+            <tr>
+                <td>
+                    {{ m['name'] }}
+                    {% if m['email'] %}<div class="muted">{{ m['email'] }}</div>{% endif %}
+                    {% if m['phone'] %}<div class="muted">{{ m['phone'] }}</div>{% endif %}
+                </td>
+                <td>
+                    <strong>{{ m['subject'] }}</strong>
+                    <div style="white-space: pre-wrap; max-width: 420px;">{{ m['body'] }}</div>
+                </td>
+                <td>
+                    {% if m['handled'] %}
+                    <span class="badge badge-handled">Handled</span>
+                    {% else %}
+                    <span class="badge badge-unread">New</span>
+                    {% endif %}
+                </td>
+                <td>{{ m['created_at'] }}</td>
+                <td>
+                    <div class="actions">
+                        <form class="inline-form" method="post" action="{{ url_for('admin.toggle_message', item_id=m['id']) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-primary btn-small" type="submit">{% if m['handled'] %}Mark Unread{% else %}Mark Handled{% endif %}</button>
+                        </form>
+                        <form class="inline-form" method="post" action="{{ url_for('admin.delete_message', item_id=m['id']) }}" data-confirm="Delete this message permanently?">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-danger btn-small" type="submit">Delete</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% include "_pagination.html" %}
+{% else %}
+<p>No messages found.</p>
+{% endif %}
+{% endblock %}

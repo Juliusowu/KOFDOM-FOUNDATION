@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Contact{% endblock %}
+{% block meta_description %}Get in touch with KOFDOM Foundation by email, phone or through our contact form.{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="section-title">
+        <h2>Contact KOFDOM Foundation</h2>
+    </div>
+
+    <div class="cards">
+        <div class="card">
+            <h3><span aria-hidden="true">📧</span> Email</h3>
+            <p><a href="mailto:{{ config.CONTACT_EMAIL }}">{{ config.CONTACT_EMAIL }}</a></p>
+        </div>
+        <div class="card">
+            <h3><span aria-hidden="true">📞</span> Phone</h3>
+            <p><a href="tel:{{ config.CONTACT_PHONE|replace(' ', '') }}">{{ config.CONTACT_PHONE }}</a></p>
+        </div>
+        <div class="card">
+            <h3><span aria-hidden="true">📍</span> Location</h3>
+            <p>{{ config.CONTACT_LOCATION }}</p>
+        </div>
+    </div>
+</div>
+
+<div class="container">
+    <div class="section-title">
+        <h2>Send Us a Message</h2>
+    </div>
+
+    <form class="card-form" method="post" action="{{ url_for('public.contact') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="form-group">
+            <label for="contact-name">Full Name</label>
+            <input id="contact-name" name="name" maxlength="120" required autocomplete="name">
+        </div>
+
+        <div class="form-group">
+            <label for="contact-email">Email</label>
+            <input id="contact-email" type="email" name="email" maxlength="254" required autocomplete="email">
+        </div>
+
+        <div class="form-group">
+            <label for="contact-phone">Phone Number</label>
+            <input id="contact-phone" name="phone" maxlength="40" autocomplete="tel">
+        </div>
+
+        <div class="form-group">
+            <label for="contact-subject">Subject</label>
+            <input id="contact-subject" name="subject" maxlength="200">
+        </div>
+
+        <div class="form-group">
+            <label for="contact-body">Message</label>
+            <textarea id="contact-body" name="body" maxlength="5000" required></textarea>
+        </div>
+
+        <div class="form-actions">
+            <button class="btn btn-primary" type="submit">Send Message</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

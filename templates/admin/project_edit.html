@@ -1,0 +1,53 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Edit Project{% endblock %}
+
+{% block admin_content %}
+<h2 class="page-heading">Edit Project</h2>
+
+<form class="card-form" method="post" action="{{ url_for('admin.edit_project', item_id=item['id']) }}" style="max-width:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-group">
+        <label for="project-name">Project Name</label>
+        <input id="project-name" name="name" maxlength="150" required value="{{ item['name'] }}">
+    </div>
+
+    <div class="form-group">
+        <label for="project-description">Description</label>
+        <textarea id="project-description" name="description" maxlength="5000">{{ item['description'] or '' }}</textarea>
+    </div>
+
+    <div class="form-group">
+        <label for="project-target">Funding Target (GHS)</label>
+        <input id="project-target" type="number" step="0.01" min="0" name="target"
+               value="{{ item['target_pesewas'] // 100 }}.{{ '%02d'|format(item['target_pesewas'] % 100) }}">
+    </div>
+
+    <div class="form-group">
+        <label for="project-raised">Offline / Other Funds Received (GHS)</label>
+        <input id="project-raised" type="number" step="0.01" min="0" name="raised"
+               value="{{ item['raised_pesewas'] // 100 }}.{{ '%02d'|format(item['raised_pesewas'] % 100) }}">
+        <p class="form-hint">Confirmed online donations linked to this project are added automatically.</p>
+    </div>
+
+    <div class="form-group">
+        <label for="project-beneficiaries">Number of Beneficiaries</label>
+        <input id="project-beneficiaries" type="number" min="0" step="1" name="beneficiaries" value="{{ item['beneficiaries'] }}">
+    </div>
+
+    <div class="form-group">
+        <label for="project-status">Status</label>
+        <select id="project-status" name="status">
+            {% for option in status_options %}
+            <option value="{{ option }}"{% if item['status'] == option %} selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="actions">
+        <button class="btn btn-primary" type="submit">Save Changes</button>
+        <a class="btn btn-muted" href="{{ url_for('admin.projects') }}">Cancel</a>
+    </div>
+</form>
+{% endblock %}

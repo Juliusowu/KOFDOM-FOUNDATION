@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Events{% endblock %}
+{% block meta_description %}Upcoming and past community events from KOFDOM Foundation.{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="section-title">
+        <h2>Upcoming Events</h2>
+    </div>
+
+    {% if upcoming %}
+    <div class="cards">
+        {% for event in upcoming %}
+        <article class="card">
+            <h3>{{ event['title'] }}</h3>
+            <p>{{ event['description'] }}</p>
+            <p style="margin-top:12px;"><strong>Date:</strong> {{ event['event_date'] }}</p>
+            <p><strong>Location:</strong> {{ event['location'] }}</p>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p style="text-align:center;">No upcoming events.</p>
+    {% endif %}
+</div>
+
+{% if past %}
+<div class="container">
+    <div class="section-title">
+        <h2>Past Events</h2>
+    </div>
+    <div class="cards">
+        {% for event in past %}
+        <article class="card">
+            <h3>{{ event['title'] }}</h3>
+            <p>{{ event['description'] }}</p>
+            <p style="margin-top:12px;"><strong>Date:</strong> {{ event['event_date'] }}</p>
+            <p><strong>Location:</strong> {{ event['location'] }}</p>
+        </article>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

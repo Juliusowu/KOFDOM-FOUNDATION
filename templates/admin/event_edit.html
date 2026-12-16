@@ -1,0 +1,36 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Edit Event{% endblock %}
+
+{% block admin_content %}
+<h2 class="page-heading">Edit Event</h2>
+
+<form class="card-form" method="post" action="{{ url_for('admin.edit_event', item_id=item['id']) }}" style="max-width:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-group">
+        <label for="event-title">Event Title</label>
+        <input id="event-title" name="title" maxlength="150" required value="{{ item['title'] }}">
+    </div>
+
+    <div class="form-group">
+        <label for="event-description">Description</label>
+        <textarea id="event-description" name="description" maxlength="5000">{{ item['description'] or '' }}</textarea>
+    </div>
+
+    <div class="form-group">
+        <label for="event-date">Event Date</label>
+        <input id="event-date" type="date" name="event_date" required value="{{ item['event_date'] or '' }}">
+    </div>
+
+    <div class="form-group">
+        <label for="event-location">Location</label>
+        <input id="event-location" name="location" maxlength="150" value="{{ item['location'] or '' }}">
+    </div>
+
+    <div class="actions">
+        <button class="btn btn-primary" type="submit">Save Changes</button>
+        <a class="btn btn-muted" href="{{ url_for('admin.events') }}">Cancel</a>
+    </div>
+</form>
+{% endblock %}

@@ -1,0 +1,85 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Donations{% endblock %}
+
+{% block admin_content %}
+<h2 class="page-heading">Donations</h2>
+
+<form class="toolbar" method="get" action="{{ url_for('admin.donations') }}">
+    <label for="donation-search" class="sr-only" style="margin:0;">Search donations</label>
+    <input id="donation-search" type="search" name="q" value="{{ q }}" placeholder="Search donor, email, phone or reference">
+    <label for="donation-status" style="margin:0;">Status</label>
+    <select id="donation-status" name="status">
+        <option value="">All statuses</option>
+        {% for option in ['Pending', 'Confirmed', 'Rejected'] %}
+        <option value="{{ option }}"{% if status == option %} selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+    </select>
+    <button class="btn btn-primary btn-small" type="submit">Filter</button>
+    {% if q or status %}
+    <a class="btn btn-muted btn-small" href="{{ url_for('admin.donations') }}">Clear</a>
+    {% endif %}
+    <a class="btn btn-muted btn-small" href="{{ url_for('admin.export_csv', kind='donations') }}">Export CSV</a>
+</form>
+
+{% if donations %}
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Donor</th>
+                <th scope="col">Project</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Purpose</th>
+                <th scope="col">Method</th>
+                <th scope="col">Reference</th>
+                <th scope="col">Status</th>
+                <th scope="col">Date</th>
+                <th scope="col">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for d in donations %}
+            <tr>
+                <td>
+                    {{ d['donor_name'] }}
+                    {% if d['email'] %}<div class="muted">{{ d['email'] }}</div>{% endif %}
+                    {% if d['phone'] %}<div class="muted">{{ d['phone'] }}</div>{% endif %}
+                </td>
+                <td>{{ d['project_name'] or 'General Fund' }}</td>
+                <td>GHS {{ d['amount_pesewas']|money }}</td>
+                <td>{{ d['purpose'] }}</td>
+                <td>{{ d['payment_method'] }}</td>
+                <td>{{ d['reference'] }}</td>
+                <td><span class="badge badge-{{ d['status']|lower }}">{{ d['status'] }}</span></td>
+                <td>{{ d['created_at'] }}</td>
+                <td>
+                    <div class="actions">
+                        {% if d['status'] == 'Pending' %}
+                        <form class="inline-form" method="post" action="{{ url_for('admin.confirm_donation', donation_id=d['id']) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-primary btn-small" type="submit">Confirm</button>
+                        </form>
+                        {% endif %}
+                        {% if d['status'] != 'Rejected' %}
+                        <form class="inline-form" method="post" action="{{ url_for('admin.reject_donation', donation_id=d['id']) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-muted btn-small" type="submit">Reject</button>
+                        </form>
+                        {% endif %}
+                        <form class="inline-form" method="post" action="{{ url_for('admin.delete_donation', donation_id=d['id']) }}" data-confirm="Delete this donation record permanently?">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-danger btn-small" type="submit">Delete</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% include "_pagination.html" %}
+{% else %}
+<p>No donations found.</p>
+{% endif %}
+{% endblock %}

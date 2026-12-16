@@ -1,0 +1,11 @@
+{% if pages > 1 %}
+<nav class="pagination" aria-label="Pagination">
+    {% if page > 1 %}
+    <a class="btn btn-muted btn-small" href="{{ page_url(page - 1) }}">&laquo; Previous</a>
+    {% endif %}
+    <span>Page {{ page }} of {{ pages }} ({{ total }} total)</span>
+    {% if page < pages %}
+    <a class="btn btn-muted btn-small" href="{{ page_url(page + 1) }}">Next &raquo;</a>
+    {% endif %}
+</nav>
+{% endif %}

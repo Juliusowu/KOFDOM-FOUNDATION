@@ -1,0 +1,77 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Admin Dashboard{% endblock %}
+
+{% block admin_content %}
+<div class="section-title">
+    <h2>KOFDOM Admin Dashboard</h2>
+</div>
+
+<div class="dashboard-grid">
+    <a class="dashboard-card" href="{{ url_for('admin.donations', status='Confirmed') }}">
+        <h2>GHS {{ confirmed_total|money }}</h2>
+        <p>Confirmed Donations</p>
+    </a>
+    <a class="dashboard-card" href="{{ url_for('admin.donations', status='Pending') }}">
+        <h2>GHS {{ pending_total|money }}</h2>
+        <p>Pending Donations</p>
+    </a>
+    <a class="dashboard-card" href="{{ url_for('admin.messages') }}">
+        <h2>{{ unread_messages }}</h2>
+        <p>Unread Messages</p>
+    </a>
+    <a class="dashboard-card" href="{{ url_for('admin.beneficiaries') }}">
+        <h2>{{ beneficiary_records }}</h2>
+        <p>Beneficiary Records</p>
+    </a>
+    <div class="dashboard-card">
+        <h2>{{ project_beneficiaries }}</h2>
+        <p>Beneficiaries Reached (Projects)</p>
+    </div>
+    <a class="dashboard-card" href="{{ url_for('admin.volunteers') }}">
+        <h2>{{ volunteer_count }}</h2>
+        <p>Volunteers</p>
+    </a>
+    <a class="dashboard-card" href="{{ url_for('admin.projects') }}">
+        <h2>{{ project_count }}</h2>
+        <p>Projects</p>
+    </a>
+    <a class="dashboard-card" href="{{ url_for('admin.events') }}">
+        <h2>{{ event_count }}</h2>
+        <p>Events</p>
+    </a>
+</div>
+
+<h2 class="page-heading">Recent Donations</h2>
+
+{% if recent_donations %}
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Donor</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Project</th>
+                <th scope="col">Purpose</th>
+                <th scope="col">Status</th>
+                <th scope="col">Date</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for d in recent_donations %}
+            <tr>
+                <td>{{ d['donor_name'] }}</td>
+                <td>GHS {{ d['amount_pesewas']|money }}</td>
+                <td>{{ d['project_name'] or 'General Fund' }}</td>
+                <td>{{ d['purpose'] }}</td>
+                <td><span class="badge badge-{{ d['status']|lower }}">{{ d['status'] }}</span></td>
+                <td>{{ d['created_at'] }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p>No donations recorded yet.</p>
+{% endif %}
+{% endblock %}

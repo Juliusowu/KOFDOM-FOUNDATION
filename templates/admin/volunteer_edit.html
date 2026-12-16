@@ -1,0 +1,45 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Edit Volunteer{% endblock %}
+
+{% block admin_content %}
+<h2 class="page-heading">Edit Volunteer</h2>
+
+<form class="card-form" method="post" action="{{ url_for('admin.edit_volunteer', item_id=item['id']) }}" style="max-width:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-group">
+        <label for="volunteer-name">Name</label>
+        <input id="volunteer-name" name="name" maxlength="120" required value="{{ item['name'] }}">
+    </div>
+
+    <div class="form-group">
+        <label for="volunteer-phone">Phone</label>
+        <input id="volunteer-phone" name="phone" maxlength="40" value="{{ item['phone'] or '' }}">
+    </div>
+
+    <div class="form-group">
+        <label for="volunteer-email">Email</label>
+        <input id="volunteer-email" type="email" name="email" maxlength="254" value="{{ item['email'] or '' }}">
+    </div>
+
+    <div class="form-group">
+        <label for="volunteer-skills">Skills / Area of Interest</label>
+        <textarea id="volunteer-skills" name="skills" maxlength="1000">{{ item['skills'] or '' }}</textarea>
+    </div>
+
+    <div class="form-group">
+        <label for="volunteer-availability">Availability</label>
+        <select id="volunteer-availability" name="availability">
+            {% for option in availability_options %}
+            <option value="{{ option }}"{% if item['availability'] == option %} selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="actions">
+        <button class="btn btn-primary" type="submit">Save Changes</button>
+        <a class="btn btn-muted" href="{{ url_for('admin.volunteers') }}">Cancel</a>
+    </div>
+</form>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Volunteer{% endblock %}
+{% block meta_description %}Join KOFDOM Foundation as a volunteer and use your time and skills to serve communities.{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="section-title">
+        <h2>Become a Volunteer</h2>
+        <p>Join us and use your time and skills to serve communities.</p>
+    </div>
+
+    <form class="card-form" method="post" action="{{ url_for('public.volunteer') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="form-group">
+            <label for="volunteer-name">Full Name</label>
+            <input id="volunteer-name" name="name" maxlength="120" required autocomplete="name">
+        </div>
+
+        <div class="form-group">
+            <label for="volunteer-phone">Phone Number</label>
+            <input id="volunteer-phone" name="phone" maxlength="40" autocomplete="tel">
+        </div>
+
+        <div class="form-group">
+            <label for="volunteer-email">Email</label>
+            <input id="volunteer-email" type="email" name="email" maxlength="254" autocomplete="email">
+        </div>
+
+        <div class="form-group">
+            <label for="volunteer-skills">Skills / Area of Interest</label>
+            <textarea id="volunteer-skills" name="skills" maxlength="1000" placeholder="Example: Teaching, IT, Health, Media, Fundraising"></textarea>
+        </div>
+
+        <div class="form-group">
+            <label for="volunteer-availability">Availability</label>
+            <select id="volunteer-availability" name="availability">
+                {% for option in availability_options %}
+                <option value="{{ option }}">{{ option }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-actions">
+            <button class="btn btn-primary" type="submit">Register as Volunteer</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block title %}Donate{% endblock %}
+{% block meta_description %}Support KOFDOM Foundation's work in education, health and community development with a donation.{% endblock %}
+
+{% block content %}
+
+{% if receipt_ref %}
+<div class="container" style="margin-bottom:0;">
+    <div class="receipt">
+        <h3>Thank you! Your donation pledge has been recorded.</h3>
+        <p>Your reference number is <strong id="donation-reference">{{ receipt_ref }}</strong>.</p>
+        <p>
+            Your donation is marked <strong>Pending</strong> until our team confirms
+            your payment. Please use the reference number as the payment description.
+        </p>
+    </div>
+</div>
+{% endif %}
+
+<div class="container">
+    <div class="section-title">
+        <h2>Support Our Work</h2>
+        <p>Every contribution can make a difference.</p>
+    </div>
+
+    <div class="instructions">
+        <h3>How to complete your donation</h3>
+        <p>
+            Submit the form below to record your pledge. It is marked
+            <strong>Pending</strong> until our team confirms your payment.
+        </p>
+
+        <h4 style="margin-top:16px;color:#6a1b9a;">Mobile Money</h4>
+        <dl>
+            <dt>Number</dt><dd>{{ config.MOMO_NUMBER }}</dd>
+            <dt>Account name</dt><dd>{{ config.MOMO_NAME }}</dd>
+        </dl>
+
+        {% if config.BANK_ACCOUNT_NUMBER %}
+        <h4 style="margin-top:16px;color:#6a1b9a;">Bank Transfer</h4>
+        <dl>
+            <dt>Bank</dt><dd>{{ config.BANK_NAME }}</dd>
+            <dt>Account name</dt><dd>{{ config.BANK_ACCOUNT_NAME }}</dd>
+            <dt>Account number</dt><dd>{{ config.BANK_ACCOUNT_NUMBER }}</dd>
+        </dl>
+        {% endif %}
+
+        <p class="form-hint">
+            Already submitted the form? Use your donation reference (for example KFD-...) as the payment description.
+        </p>
+    </div>
+
+    <form class="card-form" method="post" action="{{ url_for('public.donate') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="form-group">
+            <label for="donor-name">Full Name</label>
+            <input id="donor-name" name="name" maxlength="120" required autocomplete="name">
+        </div>
+
+        <div class="form-group">
+            <label for="donor-phone">Phone Number</label>
+            <input id="donor-phone" name="phone" maxlength="40" autocomplete="tel">
+        </div>
+
+        <div class="form-group">
+            <label for="donor-email">Email</label>
+            <input id="donor-email" type="email" name="email" maxlength="254" autocomplete="email">
+        </div>
+
+        <div class="form-group">
+            <label for="donor-amount">Donation Amount (GHS)</label>
+            <input id="donor-amount" type="number" name="amount" step="0.01" min="0.01" required>
+        </div>
+
+        <div class="form-group">
+            <label for="donor-project">Allocate to a Project (optional)</label>
+            <select id="donor-project" name="project_id">
+                <option value="">General Fund (no specific project)</option>
+                {% for project in projects %}
+                <option value="{{ project['id'] }}"{% if selected_project_id == project['id'] %} selected{% endif %}>{{ project['name'] }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="donor-purpose">Purpose</label>
+            <select id="donor-purpose" name="purpose">
+                {% for option in purposes %}
+                <option value="{{ option }}">{{ option }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="donor-method">Payment Method</label>
+            <select id="donor-method" name="payment_method">
+                {% for option in payment_methods %}
+                <option value="{{ option }}">{{ option }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-actions">
+            <button class="btn btn-primary" type="submit">Submit Donation</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

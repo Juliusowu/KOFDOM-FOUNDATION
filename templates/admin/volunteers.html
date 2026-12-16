@@ -1,0 +1,57 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Volunteers{% endblock %}
+
+{% block admin_content %}
+<h2 class="page-heading">Volunteers</h2>
+
+<form class="toolbar" method="get" action="{{ url_for('admin.volunteers') }}">
+    <label for="volunteer-search" style="margin:0;">Search</label>
+    <input id="volunteer-search" type="search" name="q" value="{{ q }}" placeholder="Name, email, phone or skills">
+    <button class="btn btn-primary btn-small" type="submit">Search</button>
+    {% if q %}<a class="btn btn-muted btn-small" href="{{ url_for('admin.volunteers') }}">Clear</a>{% endif %}
+    <a class="btn btn-muted btn-small" href="{{ url_for('admin.export_csv', kind='volunteers') }}">Export CSV</a>
+</form>
+
+{% if volunteers %}
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Phone</th>
+                <th scope="col">Email</th>
+                <th scope="col">Skills</th>
+                <th scope="col">Availability</th>
+                <th scope="col">Date</th>
+                <th scope="col">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for v in volunteers %}
+            <tr>
+                <td>{{ v['name'] }}</td>
+                <td>{{ v['phone'] }}</td>
+                <td>{{ v['email'] }}</td>
+                <td>{{ v['skills'] }}</td>
+                <td>{{ v['availability'] }}</td>
+                <td>{{ v['created_at'] }}</td>
+                <td>
+                    <div class="actions">
+                        <a class="btn btn-muted btn-small" href="{{ url_for('admin.edit_volunteer', item_id=v['id']) }}">Edit</a>
+                        <form class="inline-form" method="post" action="{{ url_for('admin.delete_volunteer', item_id=v['id']) }}" data-confirm="Delete this volunteer record?">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="btn btn-danger btn-small" type="submit">Delete</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% include "_pagination.html" %}
+{% else %}
+<p>No volunteers found.</p>
+{% endif %}
+{% endblock %}

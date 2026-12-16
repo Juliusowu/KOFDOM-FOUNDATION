@@ -1,0 +1,46 @@
+{% extends "admin/base.html" %}
+
+{% block title %}Edit Beneficiary{% endblock %}
+
+{% block admin_content %}
+<h2 class="page-heading">Edit Beneficiary</h2>
+
+<form class="card-form" method="post" action="{{ url_for('admin.edit_beneficiary', item_id=item['id']) }}" style="max-width:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-group">
+        <label for="beneficiary-name">Name</label>
+        <input id="beneficiary-name" name="name" maxlength="120" required value="{{ item['name'] }}">
+    </div>
+
+    <div class="form-group">
+        <label for="beneficiary-phone">Phone</label>
+        <input id="beneficiary-phone" name="phone" maxlength="40" value="{{ item['phone'] or '' }}">
+    </div>
+
+    <div class="form-group">
+        <label for="beneficiary-location">Location</label>
+        <input id="beneficiary-location" name="location" maxlength="120" value="{{ item['location'] or '' }}">
+    </div>
+
+    <div class="form-group">
+        <label for="beneficiary-category">Category</label>
+        <input id="beneficiary-category" name="category" maxlength="80" value="{{ item['category'] or '' }}">
+    </div>
+
+    <div class="form-group">
+        <label for="beneficiary-assistance">Assistance Provided</label>
+        <textarea id="beneficiary-assistance" name="assistance" maxlength="2000">{{ item['assistance'] or '' }}</textarea>
+    </div>
+
+    <div class="form-group">
+        <label for="beneficiary-notes">Notes</label>
+        <textarea id="beneficiary-notes" name="notes" maxlength="2000">{{ item['notes'] or '' }}</textarea>
+    </div>
+
+    <div class="actions">
+        <button class="btn btn-primary" type="submit">Save Changes</button>
+        <a class="btn btn-muted" href="{{ url_for('admin.beneficiaries') }}">Cancel</a>
+    </div>
+</form>
+{% endblock %}
