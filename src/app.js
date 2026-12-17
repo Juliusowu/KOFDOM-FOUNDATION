@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import express from "express";
 import session from "express-session";
+import connectPgSimple from "connect-pg-simple";
 import nunjucks from "nunjucks";
 
 import { createConfig } from "./config.js";
@@ -19,6 +20,7 @@ import { createAdminRouter } from "./routes/admin.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, "..");
+const PgStore = connectPgSimple(session);
 
 const DEFAULT_LOGGER = {
   info: (...args) => console.log(...args),
@@ -85,18 +87,28 @@ export async function createApp(overrides = {}, deps = {}) {
     db = createPgAdapter(config.databaseUrl, { ssl: config.dbSsl });
   }
 
-  let usedDefaultAdmin;
-  try {
-    usedDefaultAdmin = await initDb(db, config);
-  } catch (error) {
-    if (ownsDb && typeof db.end === "function") await db.end().catch(() => {});
-    throw error;
+  let usedDefaultAdmin = false;
+  if (!deps.skipInit) {
+    try {
+      usedDefaultAdmin = await initDb(db, config);
+    } catch (error) {
+      if (ownsDb && typeof db.end === "function") await db.end().catch(() => {});
+      throw error;
+    }
+    if (usedDefaultAdmin) {
+      logger.warn(
+        "Seeded administrator account using the insecure default password. " +
+          "Set ADMIN_PASSWORD before first run, or change it from the admin panel."
+      );
+    }
   }
-  if (usedDefaultAdmin) {
-    logger.warn(
-      "Seeded administrator account using the insecure default password. " +
-        "Set ADMIN_PASSWORD before first run, or change it from the admin panel."
-    );
+
+  let sessionStore = deps.sessionStore || null;
+  if (!sessionStore && db.pool) {
+    sessionStore = new PgStore({
+      pool: db.pool,
+      createTableIfMissing: true,
+    });
   }
 
   const app = express();
@@ -135,6 +147,7 @@ export async function createApp(overrides = {}, deps = {}) {
     session({
       name: "kofdom.sid",
       secret: config.secretKey,
+      store: sessionStore || undefined,
       resave: false,
       saveUninitialized: false,
       cookie: {

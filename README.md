@@ -77,11 +77,13 @@ src/urls.js            url_for implementation for Nunjucks templates
 src/routes/public.js   Public pages, forms, donations, Paystack callback/webhook
 src/routes/admin.js    Admin login, dashboard, CRUD, reports, CSV exports
 src/routes/common.js   Route helpers (method guard, error rendering, CSRF-safe compare)
+api/index.js           Vercel serverless entry point (runs the Express app)
 templates/             Nunjucks templates
 static/                Public CSS, JS and favicons
 supabase/schema.sql    Complete PostgreSQL schema + seed data (optional manual setup)
 tests/                 Node test suite
 render.yaml            Render Blueprint for deployment
+vercel.json            Vercel routing and function bundle configuration
 ```
 
 ## Running locally
@@ -230,10 +232,47 @@ Steps:
 
 Notes:
 
-- Sessions use Express's in-memory store, which is suitable for a single Render
-  instance; a restart or redeploy signs administrators out.
+- Sessions are backed by PostgreSQL via `connect-pg-simple` (the `session`
+  table is created automatically), so admin sessions survive restarts and work
+  across serverless instances.
 - Render terminates HTTPS at its proxy; the app trusts the forwarded protocol
   and marks session cookies `Secure` when `SESSION_COOKIE_SECURE=1`.
 - Startup creates the schema and seed data automatically if it does not exist.
 - Do not commit `.env` or enable Supabase's anon/authenticated table access for
   these tables; the app talks to Postgres directly with `pg`.
+
+## Deploying to Vercel
+
+The same Express app can run on Vercel as a single Node.js serverless function:
+Vercel serves the public frontend, admin panel, Paystack callback and webhook.
+
+1. In Vercel, import the GitHub repository.
+2. Leave the framework preset as **Other**, root directory blank, and use the
+   default build command (`npm install`). `vercel.json` rewrites every request
+   to `api/index.js` and bundles `templates/**` and `static/**` with the
+   function.
+3. Add the same environment variables as Render, including:
+   ```text
+   NODE_ENV=production
+   DATABASE_URL=<Supabase transaction pooler URI with URL-encoded password>
+   DB_SSL=1
+   SECRET_KEY=<long random string>
+   ADMIN_USERNAME=admin
+   ADMIN_PASSWORD=<admin password>
+   SESSION_COOKIE_SECURE=1
+   ```
+   Add Paystack/SMTP values if those features are enabled.
+4. Deploy. The Supabase schema is already initialized, so schema creation is
+   skipped on Vercel cold starts. If you point Vercel at a fresh database, set
+   `DB_INIT_ON_START=1` for the first deploy (then remove it).
+5. Set the Paystack callback and webhook URLs to the Vercel domain:
+   - `https://<vercel-domain>/payments/paystack/callback`
+   - `https://<vercel-domain>/payments/paystack/webhook`
+
+Notes:
+
+- Vercel sessions are stored in the Supabase `session` table automatically.
+- If you use a custom domain on Vercel, update `PAYSTACK_CALLBACK_URL` and the
+  Paystack dashboard URLs to that domain.
+- Render and Vercel can both connect to the same Supabase database. Use one as
+  your primary public domain, or keep Render as a backup/API host if needed.
