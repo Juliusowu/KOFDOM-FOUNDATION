@@ -51,7 +51,7 @@
 <h2 class="page-heading" style="margin-top:40px;">Projects</h2>
 <p style="margin-bottom:14px;"><a class="btn btn-muted btn-small" href="{{ url_for('admin.export_csv', kind='projects') }}">Export Projects CSV</a></p>
 
-{% if projects %}
+{% if projects|length %}
 <div class="table-wrap">
     <table>
         <thead>

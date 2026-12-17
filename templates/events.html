@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 
 {% block title %}Events{% endblock %}
-{% block meta_description %}Upcoming and past community events from KOFDOM Foundation.{% endblock %}
 
 {% block content %}
 <div class="container">
@@ -9,7 +8,7 @@
         <h2>Upcoming Events</h2>
     </div>
 
-    {% if upcoming %}
+    {% if upcoming|length %}
     <div class="cards">
         {% for event in upcoming %}
         <article class="card">
@@ -25,7 +24,7 @@
     {% endif %}
 </div>
 
-{% if past %}
+{% if past|length %}
 <div class="container">
     <div class="section-title">
         <h2>Past Events</h2>

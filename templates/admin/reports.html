@@ -37,7 +37,7 @@
 </div>
 
 <h2 class="page-heading">By Month</h2>
-{% if monthly %}
+{% if monthly|length %}
 <div class="table-wrap" style="margin-bottom:30px;">
     <table>
         <thead>
@@ -65,7 +65,7 @@
 {% endif %}
 
 <h2 class="page-heading">By Purpose</h2>
-{% if by_purpose %}
+{% if by_purpose|length %}
 <div class="table-wrap" style="margin-bottom:30px;">
     <table>
         <thead>
@@ -91,7 +91,7 @@
 {% endif %}
 
 <h2 class="page-heading">By Payment Method</h2>
-{% if by_method %}
+{% if by_method|length %}
 <div class="table-wrap" style="margin-bottom:30px;">
     <table>
         <thead>
@@ -117,7 +117,7 @@
 {% endif %}
 
 <h2 class="page-heading">Confirmed Donations by Project</h2>
-{% if by_project %}
+{% if by_project|length %}
 <div class="table-wrap">
     <table>
         <thead>

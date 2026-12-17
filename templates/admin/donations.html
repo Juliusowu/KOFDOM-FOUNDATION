@@ -22,7 +22,7 @@
     <a class="btn btn-muted btn-small" href="{{ url_for('admin.export_csv', kind='donations') }}">Export CSV</a>
 </form>
 
-{% if donations %}
+{% if donations|length %}
 <div class="table-wrap">
     <table>
         <thead>

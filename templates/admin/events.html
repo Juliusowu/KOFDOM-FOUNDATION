@@ -36,7 +36,7 @@
 <h2 class="page-heading" style="margin-top:40px;">Events</h2>
 <p style="margin-bottom:14px;"><a class="btn btn-muted btn-small" href="{{ url_for('admin.export_csv', kind='events') }}">Export Events CSV</a></p>
 
-{% if events %}
+{% if events|length %}
 <div class="table-wrap">
     <table>
         <thead>

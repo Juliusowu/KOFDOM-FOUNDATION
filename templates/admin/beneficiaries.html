@@ -53,7 +53,7 @@
     <a class="btn btn-muted btn-small" href="{{ url_for('admin.export_csv', kind='beneficiaries') }}">Export CSV</a>
 </form>
 
-{% if beneficiaries %}
+{% if beneficiaries|length %}
 <div class="table-wrap">
     <table>
         <thead>

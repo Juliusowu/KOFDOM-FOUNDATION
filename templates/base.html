@@ -4,11 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{% block title %}Home{% endblock %} | {{ config.SITE_NAME }}</title>
-<meta name="description" content="{% block meta_description %}{{ config.SITE_NAME }} — creating opportunities, supporting communities and changing lives in {{ config.CONTACT_LOCATION }}.{% endblock %}">
-<meta property="og:title" content="{{ self.title() }} | {{ config.SITE_NAME }}">
-<meta property="og:description" content="{{ self.meta_description() }}">
+{% set page_description = meta_description if meta_description else config.SITE_NAME ~ " — creating opportunities, supporting communities and changing lives in " ~ config.CONTACT_LOCATION ~ "." %}
+<meta name="description" content="{{ page_description }}">
+<meta property="og:title" content="{{ title if title else "Home" }} | {{ config.SITE_NAME }}">
+<meta property="og:description" content="{{ page_description }}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="{{ request.url }}">
+<meta property="og:url" content="{{ request_url }}">
 <meta name="twitter:card" content="summary">
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
 <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
@@ -25,13 +26,13 @@
     <a class="logo" href="{{ url_for('public.home') }}">KOFDOM <span>Foundation</span></a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-menu">Menu</button>
     <div class="nav-links" id="primary-menu">
-        <a href="{{ url_for('public.home') }}"{% if request.endpoint == 'public.home' %} aria-current="page"{% endif %}>Home</a>
-        <a href="{{ url_for('public.about') }}"{% if request.endpoint == 'public.about' %} aria-current="page"{% endif %}>About</a>
-        <a href="{{ url_for('public.projects') }}"{% if request.endpoint == 'public.projects' %} aria-current="page"{% endif %}>Projects</a>
-        <a href="{{ url_for('public.events') }}"{% if request.endpoint == 'public.events' %} aria-current="page"{% endif %}>Events</a>
-        <a href="{{ url_for('public.volunteer') }}"{% if request.endpoint == 'public.volunteer' %} aria-current="page"{% endif %}>Volunteer</a>
-        <a href="{{ url_for('public.donate') }}"{% if request.endpoint == 'public.donate' %} aria-current="page"{% endif %}>Donate</a>
-        <a href="{{ url_for('public.contact') }}"{% if request.endpoint == 'public.contact' %} aria-current="page"{% endif %}>Contact</a>
+        <a href="{{ url_for('public.home') }}"{% if endpoint == 'public.home' %} aria-current="page"{% endif %}>Home</a>
+        <a href="{{ url_for('public.about') }}"{% if endpoint == 'public.about' %} aria-current="page"{% endif %}>About</a>
+        <a href="{{ url_for('public.projects') }}"{% if endpoint == 'public.projects' %} aria-current="page"{% endif %}>Projects</a>
+        <a href="{{ url_for('public.events') }}"{% if endpoint == 'public.events' %} aria-current="page"{% endif %}>Events</a>
+        <a href="{{ url_for('public.volunteer') }}"{% if endpoint == 'public.volunteer' %} aria-current="page"{% endif %}>Volunteer</a>
+        <a href="{{ url_for('public.donate') }}"{% if endpoint == 'public.donate' %} aria-current="page"{% endif %}>Donate</a>
+        <a href="{{ url_for('public.contact') }}"{% if endpoint == 'public.contact' %} aria-current="page"{% endif %}>Contact</a>
     </div>
 </nav>
 </header>
@@ -39,13 +40,11 @@
 
 <main id="main">
 
-{% with messages = get_flashed_messages(with_categories=true) %}
-    {% for category, message in messages %}
+{% for flash in flashes %}
         <div class="container flash-container" role="status">
-            <div class="alert {{ category }}">{{ message }}</div>
+            <div class="alert {{ flash.category }}">{{ flash.message }}</div>
         </div>
-    {% endfor %}
-{% endwith %}
+{% endfor %}
 
 {% block content %}{% endblock %}
 

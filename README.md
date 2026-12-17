@@ -1,239 +1,239 @@
 # KOFDOM Foundation Website
 
-A Flask + SQLite website and admin panel for KOFDOM Foundation, a community-focused
-charitable organisation in Ghana.
+The KOFDOM Foundation website and admin panel, built with **Node.js, Express,
+Nunjucks and PostgreSQL (Supabase)**, designed to deploy on **Render**.
+
+KOFDOM Foundation is a community-focused charitable organisation in Ghana. The
+site publishes its programmes and events, accepts donation pledges and Paystack
+online payments, and gives administrators a private panel for donations,
+projects, beneficiaries, volunteers, events, messages and reports.
+
+> The legacy Flask + SQLite backend has been removed. Existing SQLite data
+> (`kofdom.db`) is intentionally **not** migrated; the PostgreSQL schema and
+> seed data are created automatically on first startup.
 
 ## Features
 
 ### Public website
-- **Home** with live impact statistics, programme overview and featured projects with progress bars.
-- **About**, **Projects**, **Events** (upcoming and past), **Volunteer**, **Donate** and **Contact**.
-- Donations can be allocated to a specific project. Each pledge gets a unique reference
-  (`KFD-YYYYMMDDHHMMSS-XXXX`), a receipt panel and Mobile Money / bank payment instructions.
-- **Paystack online payments**: donors can choose Paystack to pay by card or Mobile Money on
-  Paystack's hosted checkout. Payments are verified server-side and the donation is confirmed
-  automatically, with a signed webhook as a backup.
-- Contact form messages are stored for the admin team.
-- SEO basics: meta descriptions, Open Graph tags, `robots.txt`, `sitemap.xml`, favicon.
-- Responsive layout with mobile navigation, skip link, labelled form controls and keyboard focus styles.
+
+- Home page with live confirmed-donation totals, beneficiary counts and
+  featured project progress bars.
+- About, Projects, Events (upcoming and past), Volunteer, Donate and Contact.
+- Donations can be allocated to a project. Each pledge gets a unique reference
+  (`KFD-YYYYMMDDHHMMSS-XXXX`), a receipt panel and Mobile Money / bank payment
+  instructions.
+- Paystack online checkout: card and Mobile Money payments are verified
+  server-side via the callback and a signed webhook, with retry support.
+- Contact messages and volunteer sign-ups are stored for the admin team, with
+  validation and duplicate-volunteer protection.
+- SEO basics: per-page meta descriptions, Open Graph tags, `robots.txt`,
+  `sitemap.xml`, favicon and accessible markup.
 
 ### Admin panel (`/admin`)
-- Session login against hashed passwords in the `admin_users` table, with login rate limiting.
-- Dashboard with confirmed/pending donations, volunteer, beneficiary, project, event and message counts.
-- **Donations**: search, filter by status, pagination; confirm, reject and delete;
-  Paystack gateway status is shown for each online pledge.
-- **Beneficiaries**: add, edit, delete, search, pagination.
-- **Volunteers**: view, edit, delete, search, pagination.
-- **Projects**: add, edit, delete; offline funds and confirmed online donations are combined automatically.
-- **Events**: add, edit, delete; public page separates upcoming and past events.
-- **Messages**: contact inbox with search, mark handled / unread and delete.
-- **Reports**: donations by status, month, purpose, project and payment method, with CSV exports
-  for all record types (donations, beneficiaries, volunteers, projects, events, messages).
-- **Password**: change the administrator password.
+
+- Session login with scrypt-hashed passwords, login throttling and admin
+  password change.
+- Dashboard with confirmed/pending totals, unread messages and counts.
+- Donations: search, status filter, confirm, reject, delete, CSV export.
+- Projects, beneficiaries, volunteers, events and messages CRUD, with search
+  where relevant.
+- Reports by status, month, purpose, payment method and project; CSV exports for
+  donations, projects, beneficiaries, volunteers, events and messages.
 
 ### Security and robustness
-- CSRF tokens on every POST form; destructive/sensitive actions are POST-only.
-- Admin credentials seeded from environment variables and stored as password hashes.
-- No hard-coded secret key: `SECRET_KEY` comes from the environment (a random per-process key is
-  generated with a warning if unset).
-- Security headers (CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, HSTS over HTTPS).
-- Server-side validation for every form; amounts use `Decimal` and are stored as integer pesewas.
-- Request-scoped database connections with automatic rollback/close on teardown.
-- Optional SMTP email notifications (receipts, confirmations, admin alerts).
-- Paystack checkout uses only server-side API calls: the secret key never reaches the browser.
-  Callbacks are verified with Paystack, amounts/currency are checked in pesewas, webhooks are
-  validated with the `x-paystack-signature` HMAC-SHA512 header, and confirmations are idempotent.
+
+- CSRF tokens on all state-changing requests (timing-safe comparison); the
+  Paystack webhook is exempt and authenticated with HMAC-SHA512 over the raw
+  request body.
+- `HttpOnly`, `SameSite=Lax` session cookies, `Secure` when
+  `SESSION_COOKIE_SECURE=1`; sessions are regenerated on login.
+- Security headers: CSP, `X-Frame-Options`, `nosniff`, referrer policy,
+  `Permissions-Policy`, HSTS over HTTPS; `trust proxy` enabled for Render.
+- Login lockout after 5 failed attempts (15-minute window by default).
+- Parameterised SQL everywhere; integer money stored in pesewas.
+
+## Tech stack
+
+- **Node.js 22+**, Express 4, Nunjucks templates, `express-session`.
+- **PostgreSQL / Supabase** accessed with `pg`.
+- **Nodemailer** for optional SMTP email notifications.
+- **Tests:** `node --test`, `supertest`, in-memory PostgreSQL via
+  `@electric-sql/pglite`.
 
 ## Project structure
 
 ```
-app.py                  Entry point (create_app + local dev server)
-requirements.txt        Python dependencies (Flask)
-kofdom/
-  __init__.py           Application factory, config, CSRF, security headers, error handlers
-  db.py                 Schema, migrations, seeding, query helpers
-  public.py             Public blueprint
-  admin.py              Admin blueprint
-  auth.py               admin_required decorator and login rate limiter
-  validation.py         Shared input validators
-  money.py              Decimal/pesewas helpers
-  env.py                Minimal .env loader used by app.py for local development
-  payments.py           Paystack API client, webhook signature and response helpers
-  mail.py               Optional SMTP sender
-templates/              Jinja templates (base + public + admin/)
-static/                 style.css, app.js, favicon.svg, favicon.ico
-tests/                  unittest suite
-kofdom.db               SQLite database (git-ignored; created/migrated automatically)
+src/server.js          Production entry point (`npm start`)
+src/app.js             Express app factory (middleware, routes, rendering)
+src/config.js          Environment configuration
+src/db.js              pg adapter, schema/seed initialization, query helpers
+src/auth.js            scrypt password hashing, login limiter, requireAdmin
+src/money.js           Pesewa amount parsing/formatting
+src/validation.js      Shared validation helpers
+src/payments.js        Paystack API client + webhook signature verification
+src/http.js            fetch seam used by Paystack (overridable in tests)
+src/mail.js            Optional SMTP mail (nodemailer), never throws
+src/urls.js            url_for implementation for Nunjucks templates
+src/routes/public.js   Public pages, forms, donations, Paystack callback/webhook
+src/routes/admin.js    Admin login, dashboard, CRUD, reports, CSV exports
+src/routes/common.js   Route helpers (method guard, error rendering, CSRF-safe compare)
+templates/             Nunjucks templates
+static/                Public CSS, JS and favicons
+supabase/schema.sql    Complete PostgreSQL schema + seed data (optional manual setup)
+tests/                 Node test suite
+render.yaml            Render Blueprint for deployment
 ```
 
 ## Running locally
 
-Requires Python 3.10+.
+Requires **Node.js 22+** and a PostgreSQL database (Supabase recommended).
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-
-# Local convenience: app.py loads a git-ignored .env file automatically.
+npm install
 cp .env.example .env
-# Edit .env to set SECRET_KEY, ADMIN_USERNAME, ADMIN_PASSWORD and (for online
-# payments) PAYSTACK_SECRET_KEY / PAYSTACK_PUBLIC_KEY. Existing shell exports
-# take precedence over values in .env.
-
-python app.py
+# Edit .env: set DATABASE_URL (Supabase connection string), SECRET_KEY,
+# ADMIN_USERNAME and ADMIN_PASSWORD.
+npm start
 ```
 
-- Website: <http://127.0.0.1:5000>
-- Admin: <http://127.0.0.1:5000/admin/login>
+- Website: http://127.0.0.1:5000
+- Admin panel: http://127.0.0.1:5000/admin/login
 
-On first start the database is created automatically (or an existing legacy
-`kofdom.db` is migrated in place without losing data). Demo projects and the first
-admin user are seeded. If `ADMIN_PASSWORD` is not set, the initial password defaults
-to `admin123` and a warning is logged — change it immediately under **Admin → Password**.
+The app reads `.env` automatically (existing shell environment variables take
+precedence). On startup it creates the tables, indexes and seed data if they
+do not exist:
 
-Other launch options:
+- Two demo projects (`Education Support Program`, `Community Health Outreach`)
+  when the `projects` table is empty.
+- The first administrator from `ADMIN_USERNAME` / `ADMIN_PASSWORD` when
+  `admin_users` is empty. If `ADMIN_PASSWORD` is not set, the fallback password
+  `admin123` is used and a warning is logged; set a strong password or change
+  it immediately under **Admin → Password**.
 
-```bash
-flask --app app run              # schema is initialised by the app factory
-gunicorn "app:app"               # production WSGI server (install gunicorn separately)
-```
+If `DATABASE_URL` is missing the server exits with a clear error message.
 
-## Configuration (environment variables)
+You can also create the schema ahead of time by pasting
+[`supabase/schema.sql`](supabase/schema.sql) into the Supabase SQL editor; the
+app's startup initialization is idempotent.
+
+## Configuration
+
+Copy `.env.example` to `.env` for local development and set these variables:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `SECRET_KEY` | random per process | Flask session signing key — **set in production** |
-| `DATABASE` | `./kofdom.db` | SQLite database path |
-| `ADMIN_USERNAME` | `admin` | Username seeded on first run |
-| `ADMIN_PASSWORD` | `admin123` (dev only) | Password seeded on first run |
-| `HOST` / `PORT` | `127.0.0.1` / `5000` | Local dev server bind address |
-| `FLASK_DEBUG` | `0` | Set to `1` for the local debug server only |
-| `SESSION_COOKIE_SECURE` | `0` | Set to `1` when serving over HTTPS |
-| `LOGIN_MAX_ATTEMPTS` | `5` | Failed logins before temporary lockout |
-| `LOGIN_LOCKOUT_SECONDS` | `900` | Lockout window in seconds |
-| `CONTACT_EMAIL` | `juliusowusuofori@gmail.com` | Email shown in contact page/footer |
-| `CONTACT_PHONE` | `+233 59 537 8657` | Phone shown in contact page/footer |
-| `CONTACT_LOCATION` | `Ghana` | Location shown on the site |
-| `MOMO_NUMBER` / `MOMO_NAME` | `0595378657` / `KOFDOM Foundation` | Mobile Money instructions |
-| `BANK_NAME`, `BANK_ACCOUNT_NAME`, `BANK_ACCOUNT_NUMBER` | empty | Shown when account number is set |
-| `MAIL_ENABLED` | `0` | Set to `1` to send real emails |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_USE_TLS` | empty / `587` / TLS on | SMTP settings |
-| `MAIL_FROM` | `no-reply@kofdomfoundation.org` | Sender address |
-| `ADMIN_EMAIL` | same as `CONTACT_EMAIL` | Receives donation, volunteer and contact alerts |
-| `PAYSTACK_ENABLED` | on when `PAYSTACK_SECRET_KEY` is set | Set to `0` to disable online checkout |
-| `PAYSTACK_SECRET_KEY` | empty | Paystack secret key (`sk_test_...` / `sk_live_...`) — **keep server-side** |
-| `PAYSTACK_PUBLIC_KEY` | empty | Paystack public key (kept for reference/future inline checkout; not required for hosted checkout) |
-| `PAYSTACK_CURRENCY` | `GHS` | Currency sent to Paystack |
-| `PAYSTACK_CALLBACK_URL` | auto (`/payments/paystack/callback` on current host) | Override the public URL Paystack returns donors to |
-| `PAYSTACK_BASE_URL` | `https://api.paystack.co` | API base (change only for a proxy/sandbox) |
-| `PAYSTACK_TIMEOUT` | `15` | API request timeout in seconds |
+| `NODE_ENV` | `development` | Set to `production` on Render |
+| `PORT` / `HOST` | `5000` / `0.0.0.0` | HTTP bind address |
+| `DATABASE_URL` | — (required) | Supabase Postgres URI (use the transaction pooler, port 6543) |
+| `DB_SSL` | on for non-localhost | TLS for the Postgres connection |
+| `SECRET_KEY` | random per process | Session cookie signing key; set a long random value |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | `admin` / `admin123` fallback | First admin, seeded only when `admin_users` is empty |
+| `SESSION_COOKIE_SECURE` | `0` | Set to `1` behind HTTPS (required on Render) |
+| `LOGIN_MAX_ATTEMPTS` / `LOGIN_LOCKOUT_SECONDS` | `5` / `900` | Login throttling |
+| `CONTACT_EMAIL`, `CONTACT_PHONE`, `CONTACT_LOCATION` | site contact details | Shown on the website |
+| `MOMO_NUMBER`, `MOMO_NAME` | `0595378657`, `KOFDOM Foundation` | Mobile Money instructions |
+| `BANK_NAME`, `BANK_ACCOUNT_NAME`, `BANK_ACCOUNT_NUMBER` | empty | Optional bank transfer instructions |
+| `MAIL_ENABLED` | `0` | Turn SMTP email notifications on/off |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_USE_TLS`, `MAIL_FROM` | — / `587` / `1` / `no-reply@kofdomfoundation.org` | SMTP settings when mail is enabled |
+| `ADMIN_EMAIL` | contact email | Where contact/donation notifications are sent |
+| `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY` | empty | Paystack API keys; Paystack is hidden when the secret key is empty |
+| `PAYSTACK_ENABLED` | on when secret key set | Set to `0` to disable Paystack explicitly |
+| `PAYSTACK_CURRENCY` | `GHS` | Checkout currency |
+| `PAYSTACK_CALLBACK_URL` | request host + `/payments/paystack/callback` | Override the callback URL in production |
+| `PAYSTACK_BASE_URL`, `PAYSTACK_TIMEOUT` | `https://api.paystack.co`, `15` | API base URL and timeout in seconds |
 
 ## Database and money storage
 
-- Amounts are stored as **integer pesewas** (`amount_pesewas`, `target_pesewas`, `raised_pesewas`).
-- A project's displayed total is `raised_pesewas` (offline/other funds entered in admin) **plus**
-  the sum of **Confirmed** donations linked to that project. Pending and rejected donations never count.
-- Public "Beneficiaries Reached" is the sum of project beneficiary counts.
-- Existing databases (including those migrated by the previous release) are upgraded on startup:
-  tables are rebuilt with pesewas columns, legacy duplicate references are made unique, and the
-  Paystack columns (`paystack_reference`, `paystack_status`, `paystack_paid_at`,
-  `gateway_response`) are added if missing. All existing rows are preserved.
+- All monetary amounts are stored as integer **pesewas**
+  (`amount_pesewas`, `target_pesewas`, `raised_pesewas`) and formatted as
+  `GHS 1,234.56` in templates.
+- Donation statuses are `Pending`, `Confirmed` and `Rejected`. Only
+  `Confirmed` donations count toward homepage and project totals.
+- Project totals combine offline `raised_pesewas` with the sum of confirmed
+  donations linked to that project.
+- Paystack references are unique per donation. A partial unique index on
+  `donations(paystack_reference)` prevents duplicate gateway references and
+  makes callback/webhook handling safe on repeated deliveries.
 
 ## Paystack online payments
 
-1. Create/collect your API keys in the Paystack dashboard (use **test keys** while testing:
-   `sk_test_...` / `pk_test_...`).
-2. Set environment variables and restart the app:
+1. Add your Paystack keys (`sk_test_...`, `pk_test_...` while testing) to
+   `.env` or the Render environment. Never commit real keys.
+2. On Render, set `PAYSTACK_CALLBACK_URL` to
+   `https://<your-service>.onrender.com/payments/paystack/callback`.
+3. Configure the webhook URL in the Paystack dashboard as
+   `https://<your-service>.onrender.com/payments/paystack/webhook`.
 
-   ```bash
-   export PAYSTACK_SECRET_KEY="sk_test_..."
-   export PAYSTACK_PUBLIC_KEY="pk_test_..."
-   # Optional; defaults to on whenever the secret key is present
-   export PAYSTACK_ENABLED=1
-   # Recommended in production, e.g. https://kofdomfoundation.org/payments/paystack/callback
-   export PAYSTACK_CALLBACK_URL="https://your-public-domain/payments/paystack/callback"
-   ```
+Flow:
 
-3. In the Paystack dashboard, set the webhook URL to
-   `https://your-public-domain/payments/paystack/webhook` (test and live modes each have their
-   own webhook settings). The webhook is optional but recommended as a backup for when a donor
-   closes the browser before the callback completes.
-4. Open `/donate`: a "Pay Online with Paystack" notice and a **Paystack** payment method option
-   appear. The Donate page hides the option when no secret key is configured.
+- Submitting the donate form with method Paystack saves a `Pending` pledge and
+  initializes a hosted checkout transaction.
+- The browser returns to the callback. The server verifies the transaction
+  with Paystack, checks amount and currency, confirms the donation and credits
+  the linked project.
+- The signed webhook (`charge.success` / `charge.failed`) is a backup when the
+  browser does not return. Invalid signatures receive `401`; malformed signed
+  payloads receive `400`. Repeated deliveries do not double-confirm or resend
+  emails.
+- Failed or abandoned checkouts remain `Pending` and can be retried from the
+  receipt with a fresh Paystack reference.
 
-### How the flow works
+## Email notifications
 
-- Submitting a Paystack pledge creates a **Pending** donation and calls Paystack's
-  `/transaction/initialize` with the amount in pesewas, donor email, our donation reference,
-  callback URL and metadata.
-- The donor is redirected to the HTTPS `authorization_url` returned by Paystack (the Hosted
-  Checkout). If initialization fails (bad key, network error, invalid response), the pledge is
-  still saved as Pending and the donor sees the receipt with manual Mobile Money/bank
-  instructions and a **Pay now with Paystack** retry button.
-- On return, `/payments/paystack/callback` calls `/transaction/verify/<reference>` server-side.
-  The donation is marked **Confirmed** only when the status is `success` and the amount and
-  currency match the pledge exactly. A confirmation email is sent when mail is enabled, the
-  project total updates and the receipt shows the confirmed status. If the donor retries, a
-  fresh Paystack reference (`<donation-reference>-XXXX`) is generated so Paystack does not reject
-  the reference as a duplicate.
-- `/payments/paystack/webhook` (POST, CSRF-exempt, authenticated by the
-  `x-paystack-signature` HMAC-SHA512 header) handles `charge.success` idempotently and marks
-  `charge.failed` attempts without confirming them. Invalid signatures receive HTTP 401.
-- Non-Paystack donations (Mobile Money, Bank Transfer, Cash) keep the manual flow: the admin
-  confirms the pledge after receiving payment.
-- The admin **Donations** page shows the Paystack status alongside each method; **Reports** adds
-  a "By Payment Method" breakdown; donation CSV exports include the Paystack reference, status,
-  paid-at time and gateway response.
-
-### Testing online payments locally (no domain or tunnel needed)
-
-- With **test keys** (`sk_test_...`, `pk_test_...`) in `.env` (or exported), restart
-  `python3 app.py` and open <http://127.0.0.1:5000/donate>. The Paystack option appears once
-  a secret key is present.
-- The default callback URL is `http://127.0.0.1:5000/payments/paystack/callback` (set it in
-  `.env` as `PAYSTACK_CALLBACK_URL` or let the app derive it from the request host). The 302
-  redirect back to the browser callback still confirms the payment locally through server-side
-  verification, so no hosted domain is required for browser testing.
-- Paystack's webhook cannot reach `127.0.0.1` directly. The webhook is a backup, not required
-  for the normal browser flow; the callback confirms the donation synchronously. If you want to
-  test webhook delivery locally, run a tunnel (e.g. `ngrok http 5000`) and set both
-  `PAYSTACK_CALLBACK_URL` and the Paystack dashboard webhook URL to
-  `https://<tunnel-host>/payments/paystack/callback` and
-  `https://<tunnel-host>/payments/paystack/webhook`.
-- Use the test cards / test Mobile Money details from the Paystack dashboard. No real money
-  moves with test keys.
-- Automated tests mock the Paystack HTTP API and webhook signature; see `tests/test_paystack.py`
-  for the full flow, failure, retry, mismatch, idempotency and CSV/report coverage.
+Email is disabled by default (`MAIL_ENABLED=0`); messages are logged instead.
+Set `MAIL_ENABLED=1` and the SMTP settings to send donation receipts, admin
+notifications and contact-form notifications. Mail failures are logged and
+never break a request.
 
 ## Running the tests
 
 ```bash
-python3 -m unittest discover -s tests -v
+npm test
 ```
 
-The suite uses only the standard library `unittest` and a temporary database per test.
-It covers database setup and legacy migration (including adding Paystack columns to older
-pesewas databases), CSRF, security headers, login and rate limiting, password hashing and
-change, donation validation (including the `nan`/`inf` regression), payment/receipt flow,
-confirm/reject/delete, project funding totals, events past/upcoming filtering, full CRUD for
-all admin resources, contact inbox, volunteer duplicate prevention, XSS escaping,
-pagination/search, reports, CSV exports, email notifications, and the Paystack integration
-(hosted checkout initialization, callback verification, amount/currency mismatch rejection,
-webhook signature validation, idempotent confirmations, retry references, disabled/misconfigured
-fallback and admin/export visibility).
+The suite uses `node --test`, `supertest` and an in-memory PGlite PostgreSQL
+database, so no database or network is required. Coverage includes:
 
-## Production notes
+- money parsing/formatting and invalid numeric inputs (NaN/Infinity/rounding)
+- public pages, project totals, upcoming/past events, forms and validation
+- CSRF, security headers, session cookie flags, login throttling and password
+  changes
+- donation workflow, confirm/reject/delete, pagination, search and CSV escaping
+- reports and CSV exports (including Paystack columns)
+- optional mail behavior and failures
+- Paystack initialization, callback verification, webhook signature/payload
+  checks, idempotency, retries and stale confirmations
+- PostgreSQL schema/indexes, seed data, `initDb` idempotency, admin seeding and
+  missing `DATABASE_URL` / `SECRET_KEY` handling
 
-- Run behind HTTPS with a WSGI server (e.g. Gunicorn) and set `SECRET_KEY`,
-  `ADMIN_PASSWORD`, and `SESSION_COOKIE_SECURE=1`.
-- The login rate limiter is in-memory; for multiple workers use a shared store such as
-  Redis with Flask-Limiter.
-- Back up `kofdom.db` regularly. It is excluded from git via `.gitignore`.
-- Email sending is off by default; configure SMTP variables and `MAIL_ENABLED=1` to enable.
-- Online payments are processed through Paystack Hosted Checkout. Configure strong keys in the
-  environment (never commit them), set the webhook URL in the Paystack dashboard for both test
-  and live modes, and use an HTTPS public domain so `PAYSTACK_CALLBACK_URL` is correct.
-- Mobile Money/bank/cash pledges still rely on manual admin confirmation after payment is received.
-- Keep one worker for the in-memory login rate limiter or back it with a shared store, and run
-  SQLite on a persistent writable disk with regular backups.
+## Deploying to Render
+
+The repository includes [`render.yaml`](render.yaml) as a Render Blueprint:
+
+- Runtime: Node (`npm ci`, `npm start`), health check at `/`.
+- `SECRET_KEY` is generated by Render.
+- `SESSION_COOKIE_SECURE=1` and `DB_SSL=1` are set for HTTPS/production.
+- Provide your Supabase `DATABASE_URL` (transaction pooler URI, port 6543) and
+  a strong `ADMIN_PASSWORD` when prompted.
+- Optionally provide Paystack keys, `PAYSTACK_CALLBACK_URL`, and SMTP settings.
+
+Steps:
+
+1. Create a Supabase project and copy the PostgreSQL connection string
+   (include `?sslmode=require`).
+2. In Render, choose **New → Blueprint** and select this repository.
+3. Fill in the `sync: false` environment variables (`DATABASE_URL`,
+   `ADMIN_PASSWORD`, and any Paystack/SMTP values).
+4. Deploy. The app creates its schema and seed data on first boot; open
+   `/admin/login` and sign in.
+5. Set the Paystack callback and webhook URLs to your Render service URL.
+
+Notes:
+
+- Sessions use Express's in-memory store, which is suitable for a single Render
+  instance; a restart or redeploy signs administrators out.
+- Render terminates HTTPS at its proxy; the app trusts the forwarded protocol
+  and marks session cookies `Secure` when `SESSION_COOKIE_SECURE=1`.
+- Startup creates the schema and seed data automatically if it does not exist.
+- Do not commit `.env` or enable Supabase's anon/authenticated table access for
+  these tables; the app talks to Postgres directly with `pg`.

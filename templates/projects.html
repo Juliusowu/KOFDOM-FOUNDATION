@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 
 {% block title %}Projects{% endblock %}
-{% block meta_description %}See the projects KOFDOM Foundation is running and how your donation makes an impact.{% endblock %}
 
 {% block content %}
 <div class="container">
@@ -10,7 +9,7 @@
         <p>See how KOFDOM Foundation is making an impact.</p>
     </div>
 
-    {% if projects %}
+    {% if projects|length %}
     <div class="cards">
         {% for project in projects %}
         <article class="card">
@@ -24,13 +23,11 @@
             <p><strong>Beneficiaries:</strong> {{ project['beneficiaries'] }}</p>
             <p><strong>Raised:</strong> GHS {{ project['total_raised_pesewas']|money }}</p>
             <p><strong>Target:</strong> GHS {{ project['target_pesewas']|money }}</p>
-
-            {% set percent = (project['total_raised_pesewas'] / project['target_pesewas'] * 100) if project['target_pesewas'] else 0 %}
             <div class="progress" role="progressbar"
                  aria-label="Funding progress for {{ project['name'] }}"
                  aria-valuemin="0" aria-valuemax="100"
-                 aria-valuenow="{{ [percent, 100]|min|round(0) }}">
-                <div class="progress-bar" style="width: {{ [percent, 100]|min|round(1) }}%;"></div>
+                 aria-valuenow="{{ project['progress_round'] }}">
+                <div class="progress-bar" style="width: {{ project['progress_percent'] }}%;"></div>
             </div>
 
             <p style="margin-top:14px;">

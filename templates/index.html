@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 
 {% block title %}Home{% endblock %}
-{% block meta_description %}{{ config.SITE_NAME }} creates opportunities, supports vulnerable people and builds stronger communities through education, health and community development.{% endblock %}
 
 {% block content %}
 
@@ -74,7 +73,7 @@
         <h2>Featured Projects</h2>
     </div>
 
-    {% if projects %}
+    {% if projects|length %}
     <div class="cards">
         {% for project in projects %}
         <article class="card">
@@ -84,12 +83,11 @@
                 <strong>GHS {{ project['total_raised_pesewas']|money }}</strong>
                 raised of GHS {{ project['target_pesewas']|money }}
             </p>
-            {% set percent = (project['total_raised_pesewas'] / project['target_pesewas'] * 100) if project['target_pesewas'] else 0 %}
             <div class="progress" role="progressbar"
                  aria-label="Funding progress for {{ project['name'] }}"
                  aria-valuemin="0" aria-valuemax="100"
-                 aria-valuenow="{{ [percent, 100]|min|round(0) }}">
-                <div class="progress-bar" style="width: {{ [percent, 100]|min|round(1) }}%;"></div>
+                 aria-valuenow="{{ project['progress_round'] }}">
+                <div class="progress-bar" style="width: {{ project['progress_percent'] }}%;"></div>
             </div>
             <p class="muted" style="margin-top:10px;">
                 {{ project['beneficiaries'] }} beneficiaries &middot; {{ project['status'] }}
