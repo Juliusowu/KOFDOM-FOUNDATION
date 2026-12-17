@@ -3,12 +3,7 @@
   "rewrites": [
     {
       "source": "/(.*)",
-      "destination": "/api"
+      "destination": "https://kofdom-foundation.onrender.com/$1"
     }
-  ],
-  "functions": {
-    "api/index.js": {
-      "includeFiles": "{templates,static}/**"
-    }
-  }
+  ]
 }
